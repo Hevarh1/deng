@@ -8,9 +8,10 @@ import '../theme.dart';
 import 'gallery_page.dart';
 import 'poster.dart';
 import 'studio_parts.dart';
+import 'tool_desk.dart';
 
-/// The backgrounds in a row: the user's own photo, then the gallery. Above them are
-/// the names of the shelves, or the tools for the photo while it is in use.
+/// The backgrounds in a row: the user's own photo, which stays where it is, then the
+/// gallery's pictures, which scroll. Above them are the names of the shelves.
 class PictureStrip extends StatefulWidget {
   const PictureStrip({
     super.key,
@@ -22,7 +23,8 @@ class PictureStrip extends StatefulWidget {
     required this.picking,
     required this.onChoose,
     required this.onChoosePhoto,
-    required this.photoTools,
+    required this.onNewPhoto,
+    required this.onDone,
   });
   final Dialect dialect;
 
@@ -34,15 +36,19 @@ class PictureStrip extends StatefulWidget {
   /// The id of a picture that is being opened.
   final String? busy;
   final ValueChanged<GalleryPicture> onChoose;
-  final VoidCallback onChoosePhoto;
-  final Widget photoTools;
+
+  /// Goes back to the photo there is, or picks one; and always picks one.
+  final VoidCallback onChoosePhoto, onNewPhoto;
+
+  /// Leaves the pictures for the other tools.
+  final VoidCallback onDone;
 
   @override
   State<PictureStrip> createState() => _PictureStripState();
 }
 
 class _PictureStripState extends State<PictureStrip> {
-  static const _side = 16.0;
+  static const _side = 4.0;
   late final ScrollController _scroll;
   var _tile = 0.0;
   Shelf? _shelf = ShelfNames.filled.first;
@@ -71,7 +77,7 @@ class _PictureStripState extends State<PictureStrip> {
   void _look() {
     if (_tile == 0) return;
     final position = _scroll.position;
-    var i = ((position.pixels + _tile * .6) / _tile).floor() - 1;
+    var i = ((position.pixels + _tile * .6) / _tile).floor();
     if (position.pixels >= position.maxScrollExtent - 1) i = gallery.length - 1;
     final shelf = gallery[i.clamp(0, gallery.length - 1)].shelf;
     if (shelf != _shelf) setState(() => _shelf = shelf);
@@ -91,8 +97,8 @@ class _PictureStripState extends State<PictureStrip> {
   /// Brings the chosen picture into sight, if it is not.
   void _reveal(bool moving) {
     if (!mounted || !_scroll.hasClients) return;
-    final i = gallery.indexWhere((picture) => picture.id == widget.chosen) + 1;
-    if (i == 0) return;
+    final i = gallery.indexWhere((picture) => picture.id == widget.chosen);
+    if (i < 0) return;
     final position = _scroll.position;
     final start = _side + i * _tile;
     if (start < position.pixels || start + _tile > position.pixels + _view) {
@@ -103,12 +109,19 @@ class _PictureStripState extends State<PictureStrip> {
   double get _view => _scroll.position.viewportDimension;
 
   Future<void> _openGallery() async {
-    final picture = await GalleryPage.open(
+    final choice = await GalleryPage.open(
       context,
       dialect: widget.dialect,
       chosen: widget.chosen,
+      hasPhoto: widget.photo != null,
     );
-    if (picture != null) widget.onChoose(picture);
+    if (!mounted) return;
+    switch (choice) {
+      case final GalleryPicture picture:
+        widget.onChoose(picture);
+      case GalleryPage.ownPhoto:
+        widget.onNewPhoto();
+    }
   }
 
   @override
@@ -117,22 +130,28 @@ class _PictureStripState extends State<PictureStrip> {
     final strings = widget.dialect.strings;
     return Column(
       children: [
-        AnimatedSwitcher(
-          duration: lasting(context, 260),
-          child: widget.onPhoto
-              ? widget.photoTools
-              : ShelfNames(
-                  shelf: _shelf,
-                  strings: strings,
-                  onTap: (shelf) => _to(
-                    _tile * (1 + gallery.indexWhere((one) => one.shelf == shelf)),
-                    true,
-                  ),
-                ),
+        ToolHead(
+          done: strings.done,
+          onDone: widget.onDone,
+          child: ShelfNames(
+            shelf: _shelf,
+            strings: strings,
+            onTap: (shelf) =>
+                _to(_tile * gallery.indexWhere((one) => one.shelf == shelf), true),
+          ),
         ),
         Expanded(
           child: Row(
             children: [
+              // Outside the row that scrolls, so that it is always there.
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 0, 6),
+                child: SizedBox(
+                  width: (MediaQuery.sizeOf(context).width * .3).clamp(92, 116),
+                  height: double.infinity,
+                  child: _own(strings),
+                ),
+              ),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
@@ -142,10 +161,10 @@ class _PictureStripState extends State<PictureStrip> {
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.fromLTRB(_side, 0, _side, 6),
                       itemExtent: _tile,
-                      itemCount: gallery.length + 1,
+                      itemCount: gallery.length,
                       itemBuilder: (_, i) => Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: i == 0 ? _own(strings) : _picture(gallery[i - 1]),
+                        child: _picture(gallery[i]),
                       ),
                     );
                   },
@@ -165,17 +184,17 @@ class _PictureStripState extends State<PictureStrip> {
                           child: Container(
                             margin: const EdgeInsets.all(3),
                             decoration: BoxDecoration(
-                              color: tone.ink,
+                              color: tone.ground,
                               borderRadius: BorderRadius.circular(15),
                             ),
                             alignment: Alignment.center,
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.grid_view_rounded, color: tone.card, size: 24),
+                                Icon(Icons.grid_view_rounded, color: tone.ink, size: 24),
                                 Text(
                                   '${gallery.length}',
-                                  style: label(13, color: tone.card),
+                                  style: label(13, color: tone.ink),
                                   textScaler: TextScaler.noScaling,
                                 ),
                               ],
@@ -196,17 +215,17 @@ class _PictureStripState extends State<PictureStrip> {
     );
   }
 
-  Widget _own(Strings strings) => SceneryTile(
-    name: strings.ownPicture,
+  Widget _own(Strings strings) => OwnPhotoTile(
+    words: widget.photo == null
+        ? strings.addPhoto
+        : widget.onPhoto
+        ? strings.change
+        : strings.ownPicture,
+    label: widget.onPhoto ? strings.changePhoto : null,
+    photo: widget.photo,
     chosen: widget.onPhoto,
     busy: widget.picking,
     onTap: widget.picking ? null : widget.onChoosePhoto,
-    scenery: widget.photo,
-    icon: widget.photo == null
-        ? Icons.add_photo_alternate_outlined
-        : widget.onPhoto
-        ? Icons.cached
-        : null,
   );
 
   Widget _picture(GalleryPicture picture) => SceneryTile(

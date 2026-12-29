@@ -20,6 +20,9 @@ void main() {
       // Letters that look right but are Arabic, not Kurdish.
       expect(picture.sorani, isNot(matches(RegExp('[يكىةهـ]\u200C?\$'))));
     }
+    for (final shelf in Shelf.values) {
+      expect(gallery.where((picture) => picture.shelf == shelf), isNotEmpty);
+    }
   });
 
   testWidgets('every picture fills each format, and words can be read on it', (

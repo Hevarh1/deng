@@ -7,6 +7,7 @@ import 'logo.dart';
 import 'moves.dart';
 import 'note_actions.dart' show IconRound;
 import 'poster/studio_parts.dart' show Raised, TileName, lasting;
+import 'privacy_page.dart';
 import 'settings.dart';
 import 'theme.dart';
 
@@ -51,6 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _speech(tone),
       _about(tone),
       if (widget.onIntro != null) _intro(tone),
+      _privacy(tone),
       _licences(tone),
     ];
     return AnnotatedRegion(
@@ -236,7 +238,6 @@ class _SettingsPageState extends State<SettingsPage> {
               for (final (icon, color, text) in [
                 (Icons.airplanemode_active_rounded, tone.copy, _strings.worksOffline),
                 (Icons.lock_outline_rounded, tone.share, _strings.staysHere),
-                (Icons.favorite_border_rounded, tone.delete, _strings.freeAndOpen),
               ])
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -245,20 +246,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       IconRound(icon, color: color),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              text,
-                              style: body(15, weight: 600, color: tone.ink, height: 1.5),
-                            ),
-                            if (text == _strings.freeAndOpen)
-                              Text(
-                                appSource,
-                                textDirection: TextDirection.ltr,
-                                style: body(14, weight: 500, color: tone.faded),
-                              ),
-                          ],
+                        child: Text(
+                          text,
+                          style: body(15, weight: 600, color: tone.ink, height: 1.5),
                         ),
                       ),
                     ],
@@ -293,6 +283,32 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(width: 10),
             Icon(Icons.replay_rounded, size: 21, color: tone.faded),
           ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _privacy(Tone tone) => Builder(
+    builder: (context) => Pressable(
+      label: _strings.privacy,
+      onTap: () =>
+          reveal<void>(context, PrivacyPage(dialect: _dialect), color: tone.card),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tone.card,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(_strings.privacy, style: label(16, color: tone.ink)),
+              ),
+              const SizedBox(width: 10),
+              Icon(Icons.arrow_forward_rounded, size: 21, color: tone.faded),
+            ],
+          ),
         ),
       ),
     ),

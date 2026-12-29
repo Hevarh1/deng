@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:deng/src/dialect.dart';
 import 'package:deng/src/notes.dart';
+import 'package:deng/src/tape.dart';
 import 'package:deng/src/voice_print.dart';
 
 void main() {
@@ -126,5 +128,120 @@ void main() {
         }
       }
     });
+  });
+
+  group('the time of day is in twelve hours', () {
+    for (final (hour, minute, shown, morning) in [
+      (0, 0, '12:00', true),
+      (0, 5, '12:05', true),
+      (11, 59, '11:59', true),
+      (12, 0, '12:00', false),
+      (12, 30, '12:30', false),
+      (13, 0, '1:00', false),
+      (23, 59, '11:59', false),
+    ]) {
+      test('at $hour:$minute', () {
+        final time = DateTime(2026, 12, 29, hour, minute);
+        // Each isolated: the line in the direction of the dialect, the figures
+        // from left to right within it.
+        expect(
+          clockOf(time, Dialect.sorani),
+          '\u2067\u2066$shown\u2069 ${morning ? 'پ.ن' : 'د.ن'}\u2069',
+        );
+        expect(
+          clockOf(time, Dialect.kurmanji),
+          '\u2066\u2066$shown\u2069 ${morning ? 'BN' : 'PN'}\u2069',
+        );
+        expect(
+          spokenClockOf(time, Dialect.sorani),
+          '$shown ${morning ? 'پێش نیوەڕۆ' : 'دوای نیوەڕۆ'}',
+        );
+        expect(
+          spokenClockOf(time, Dialect.kurmanji),
+          '$shown ${morning ? 'berî nîvro' : 'piştî nîvro'}',
+        );
+      });
+    }
+  });
+
+  test('the length of a voice is never none', () {
+    for (final (milliseconds, shown) in [
+      (0, '0:01'),
+      (200, '0:01'),
+      (7000, '0:07'),
+      (59600, '0:59'),
+      (60000, '1:00'),
+      (102000, '1:42'),
+      (725000, '12:05'),
+      (3599000, '59:59'),
+      (3599999, '59:59'),
+      (3600000, '1:00:00'),
+      (3725000, '1:02:05'),
+    ]) {
+      expect(lengthOf(Duration(milliseconds: milliseconds)), shown);
+    }
+  });
+
+  Note voiced(String text, Duration? length) => Note(
+    id: '1',
+    created: DateTime(2026, 1, 1),
+    dialect: Dialect.sorani,
+    text: text,
+    recorded: VoicePrint.from('1'),
+    length: length,
+  );
+
+  Future<NoteStore> again(NoteStore store) async {
+    await store.saved;
+    final reopened = NoteStore(file);
+    await reopened.load();
+    return reopened;
+  }
+
+  test('the length is kept with a note, also when only it is new', () async {
+    final store = NoteStore(file)..put(voiced('a', const Duration(milliseconds: 1234)));
+    var reopened = await again(store);
+    expect(reopened.notes.single.length, const Duration(milliseconds: 1234));
+    var changes = 0;
+    store.addListener(() => changes++);
+    store.put(voiced('a', const Duration(milliseconds: 1234)));
+    expect(changes, 0, reason: 'nothing new, nothing written');
+    store.put(voiced('a', const Duration(seconds: 9)));
+    expect(changes, 1);
+    reopened = await again(store);
+    expect(reopened.notes.single.length, const Duration(seconds: 9));
+  });
+
+  test('a note from before lengths were kept loads and saves as it was', () async {
+    final store = NoteStore(file)..put(voiced('a', null));
+    await store.saved;
+    final before = file.readAsStringSync();
+    expect(before, isNot(contains('"length"')));
+    final reopened = await again(store);
+    expect(reopened.notes.single.length, isNull);
+    expect(reopened.notes.single.recorded, isNotNull);
+    reopened.dialect = reopened.dialect;
+    await reopened.saved;
+    expect(file.readAsStringSync(), before);
+  });
+
+  test('a length that makes no sense is no length', () {
+    for (final length in [0, -5, 1.5, '12', null]) {
+      final note = Note.fromJson({...voiced('a', null).toJson(), 'length': length});
+      expect(note.length, isNull, reason: '$length');
+    }
+  });
+
+  test('the tape knows how long what it heard is', () {
+    final tape = Tape()..begin(VoicePrint.from('before'));
+    expect(tape.heard, Duration.zero);
+    // Pieces that do not fit its steps.
+    for (var i = 0; i < 10; i++) {
+      tape.hear(Float32List(1600 + 7));
+    }
+    expect(tape.heard, const Duration(microseconds: 16070 * 1000000 ~/ 16000));
+    tape.begin();
+    expect(tape.heard, Duration.zero);
+    tape.dispose();
   });
 }

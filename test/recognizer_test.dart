@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -80,6 +81,60 @@ void main() {
       throwsA(isA<RecognizerException>()),
     );
     await recognizer.close();
+  });
+
+  // The engine used to give nothing at all for whole stretches of clear speech.
+  group('writes down all of a voice that hardly stops', () {
+    late Uint8List speech;
+    late Recognizer recognizer;
+    late Transcript transcript;
+
+    setUp(() async {
+      final wav = File('test/fixtures/sorani.wav').readAsBytesSync();
+      final dataStart = String.fromCharCodes(wav).indexOf('data') + 8;
+      final sentence = Uint8List.sublistView(wav, dataStart);
+      speech = Uint8List.fromList([...sentence, ...sentence, ...sentence]);
+      recognizer = await Recognizer.load(paths);
+      transcript = const Transcript();
+      var from = 0.0;
+      recognizer.events.listen((events) {
+        transcript = transcript.apply(events);
+        for (final event in jsonDecode(events) as List) {
+          if (event['type'] != 'commit') continue;
+          for (final word in event['words'] as List) {
+            expect(word['start'], greaterThanOrEqualTo(from), reason: 'out of order');
+            from = (word['start'] as num).toDouble();
+          }
+        }
+      });
+    });
+    tearDown(() => recognizer.close());
+
+    // Words of the sentence that it hears well, in the order they are said.
+    const said = ['شێوەیەکی', 'کاتێک', 'گەشتیار', 'چیرۆکی', 'کتێبی'];
+    List<String> heard() {
+      printOnFailure(transcript.text);
+      return transcript.text.split(RegExp(r'[\s.،]+')).where(said.contains).toList();
+    }
+
+    test('from a file', () async {
+      final pcm = File('${dir.path}/long.pcm')..writeAsBytesSync(speech);
+      await recognizer.transcribe(pcm.path, 'ku-Sorani');
+      expect(heard(), [...said, ...said, ...said]);
+    });
+
+    test('live', () async {
+      await recognizer.start('ku-Sorani');
+      final decoder = Pcm16Decoder();
+      for (var i = 0; i < speech.length; i += 3200) {
+        final end = (i + 3200).clamp(0, speech.length);
+        recognizer.push(decoder.decode(Uint8List.sublistView(speech, i, end)));
+      }
+      await recognizer.finish();
+      // How often it looks again depends on the speed of the computer, so a word may
+      // differ; but each of the three sentences is there.
+      expect(heard().length, greaterThan(2 * said.length));
+    });
   });
 
   test('reports a missing model instead of crashing', () {

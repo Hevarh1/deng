@@ -56,11 +56,18 @@ class _HomePageState extends State<HomePage> {
   /// The shape of the voice this note was made from.
   List<double>? _voice;
 
+  /// How long it is; null if the note was typed, or saved before this was kept.
+  Duration? _length;
+
   /// The audio file this note was made from, ready to be read again in the other
   /// dialect, and the text that came out of it.
   String? _imported;
   var _importedText = '';
   var _cancelled = false;
+
+  /// Audio on its way from another app, and audio that came while the app was busy.
+  Future<String?>? _taking;
+  String? _waiting;
 
   /// Whether the app is introducing itself, or may be about to: that is known once
   /// the notes have been read.
@@ -223,7 +230,16 @@ class _HomePageState extends State<HomePage> {
       error = _strings.recordingFailed;
     }
     if (!mounted) return;
-    if (_transcript.text.trim().isNotEmpty) _voice = VoicePrint.of(_tape.levels);
+    if (_transcript.text.trim().isNotEmpty) {
+      // More of a voice of unknown length is still of unknown length.
+      _length = _voice == null
+          ? _tape.heard
+          : switch (_length) {
+              final before? => before + _tape.heard,
+              null => null,
+            };
+      _voice = VoicePrint.of(_tape.levels);
+    }
     _text.text = (_before + _transcript.text).trimRight();
     _transcript = const Transcript();
     _save();
@@ -237,8 +253,26 @@ class _HomePageState extends State<HomePage> {
     if (_status == Status.recording) return _stop(); // Comes back here after.
     if (_status == Status.transcribing) return _cancel(); // So does this.
     if (_status != Status.ready) return;
-    final source = await AudioImport.takeShared();
-    if (source != null && mounted) await _import(source);
+    // Two at once would be decoded into the same file, and mixed.
+    if (_taking case final taking?) {
+      await taking;
+      return _checkShared();
+    }
+    var source = _waiting;
+    _waiting = null;
+    if (source == null) {
+      try {
+        source = await (_taking = AudioImport.takeShared());
+      } finally {
+        _taking = null;
+      }
+    }
+    if (source == null || !mounted) return;
+    if (_status != Status.ready) {
+      _waiting = source; // Something else began while it was fetched.
+      return _checkShared();
+    }
+    await _import(source);
   }
 
   Future<void> _pickAudio() async {
@@ -263,7 +297,13 @@ class _HomePageState extends State<HomePage> {
       final path = _imported = await AudioImport.decode(source);
       final voice = await VoicePrint.ofFile(path);
       if (!mounted) return;
-      setState(() => _voice = voice);
+      // Two bytes for each sample of the decoded sound.
+      final samples = File(path).lengthSync() ~/ 2;
+      final length = Duration(microseconds: samples * 1000000 ~/ Recognizer.sampleRate);
+      setState(() {
+        _voice = voice;
+        _length = length;
+      });
     } catch (e) {
       debugPrint('Could not open the audio: $e');
       _opened = false;
@@ -287,7 +327,10 @@ class _HomePageState extends State<HomePage> {
     String? error;
     try {
       await keepScreenOn(true);
-      await _recognizer!.transcribe(_imported!, _dialect.code, words: _store!.words);
+      // The recognizer would forget a cancel that comes before its work.
+      if (!_cancelled) {
+        await _recognizer!.transcribe(_imported!, _dialect.code, words: _store!.words);
+      }
       await keepScreenOn(false);
     } catch (e) {
       debugPrint('Could not transcribe the audio: $e');
@@ -334,6 +377,7 @@ class _HomePageState extends State<HomePage> {
         dialect: _dialect,
         text: _text.text,
         recorded: _voice,
+        length: _length,
       ),
     );
   }
@@ -352,6 +396,7 @@ class _HomePageState extends State<HomePage> {
       _dialect = note?.dialect ?? dialect ?? _dialect;
       _text.text = note?.text ?? '';
       _voice = note?.recorded;
+      _length = note?.length;
       _error = null;
       _imported = null;
     });
@@ -369,7 +414,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _chooseDialect(Dialect dialect) {
-    if (dialect == _dialect) return;
+    // A recording is heard, and saved, in the dialect it began with.
+    if (dialect == _dialect || _capturing) return;
     if (_imported != null && _text.text == _importedText) {
       // An untouched voice note was probably in the other dialect: read it again.
       _dialect = dialect;
@@ -473,6 +519,7 @@ class _HomePageState extends State<HomePage> {
           )
         : null,
     voice: _voice,
+    length: _length,
     tape: _tape,
     progress: _progress,
     rereads: _imported != null && _text.text == _importedText,

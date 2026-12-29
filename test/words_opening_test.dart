@@ -98,6 +98,14 @@ void main() {
       ('dark', Dialect.kurmanji, true, null, const Size(400, 860), 1.0),
       ('none', Dialect.sorani, false, <String>[], const Size(400, 860), 1.0),
       ('tight', Dialect.kurmanji, false, null, const Size(320, 600), 1.4),
+      (
+        'short',
+        Dialect.sorani,
+        false,
+        ['هێمن', 'نا', 'Zagros'],
+        const Size(400, 860),
+        1.0,
+      ),
     ]) {
       final store = notes(words);
       await show(
@@ -397,5 +405,42 @@ void main() {
     await run(tester, 1000);
     expect(find.byType(WordsPage), findsNothing);
     await rest(tester);
+  });
+
+  testWidgets('words there is no room for wait, until one is tapped', (tester) async {
+    for (final (kind, dialect, dark, size, scale) in [
+      ('light', Dialect.sorani, false, const Size(400, 860), 1.0),
+      ('dark', Dialect.kurmanji, true, const Size(400, 860), 1.0),
+      ('small', Dialect.sorani, false, const Size(320, 600), 1.0),
+      ('tight', Dialect.kurmanji, false, const Size(320, 600), 1.4),
+    ]) {
+      final strings = dialect.strings;
+      final store = notes([
+        ...['هێمن', 'نا', 'Zagros'],
+        for (var i = 10; i < 42; i++) 'nav$i',
+      ]);
+      await show(
+        tester,
+        WordsPage(store: store, dialect: dialect),
+        dark: dark,
+        size: size,
+        scale: scale,
+      );
+      await rest(tester);
+      expect(find.text('${strings.wordsWaiting} ${strings.wordsShort}'), findsOneWidget);
+      // Too short to be used, so there is nothing to tap.
+      expect(find.bySemanticsLabel('${strings.useAgain} نا'), findsNothing);
+      final zagros = find.bySemanticsLabel('${strings.useAgain} Zagros');
+      await tester.ensureVisible(zagros);
+      await rest(tester);
+      await shoot(tester, 'words_waiting_${kind}_${dialect.name}');
+      await tester.tap(zagros);
+      await run(tester, 900);
+      expect(store.words.first, 'Zagros');
+      expect(zagros, findsNothing);
+      expect(find.bySemanticsLabel('${strings.useAgain} nav10'), findsOneWidget);
+      await shoot(tester, 'words_used_${kind}_${dialect.name}');
+      await rest(tester);
+    }
   });
 }

@@ -5,6 +5,7 @@ import 'dialect.dart';
 import 'message.dart';
 import 'moves.dart';
 import 'notes.dart';
+import 'recognizer.dart';
 import 'theme.dart';
 import 'words_opening.dart';
 
@@ -48,6 +49,14 @@ class _WordsPageState extends State<WordsPage> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _word.clear();
     _focus.requestFocus();
+  }
+
+  /// Makes a waiting word the newest, so that it is listened for.
+  void _useAgain(String word) {
+    _places.hold();
+    HapticFeedback.lightImpact();
+    widget.store.addWord(word);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   void _remove(String word) {
@@ -148,7 +157,7 @@ class _WordsPageState extends State<WordsPage> {
                 spacing: 8,
                 runSpacing: 8,
                 verticalDirection: VerticalDirection.up,
-                children: [for (final word in widget.store.words) _place(word, tone)],
+                children: _sorted(tone),
               ),
             ],
           ),
@@ -157,8 +166,44 @@ class _WordsPageState extends State<WordsPage> {
     ),
   );
 
-  Widget _place(String word, Tone tone) {
-    final chip = Glide(places: _places, child: _chip(word, tone));
+  /// One list for both kinds, so that a word glides from one to the other.
+  List<Widget> _sorted(Tone tone) {
+    final (:heard, :waiting) = sortWords(widget.store.words);
+    return [
+      for (final word in heard) _place(word, tone),
+      if (waiting.isNotEmpty) ...[
+        // The two kinds never share a line.
+        const SizedBox(key: ValueKey(#apart), width: double.infinity, height: 6),
+        for (final word in waiting) _place(word, tone, waits: true),
+        _why(waiting, tone),
+      ],
+    ];
+  }
+
+  /// Why some words wait, above them.
+  Widget _why(List<String> waiting, Tone tone) => SizedBox(
+    key: const ValueKey(#why),
+    width: double.infinity,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: InFlight.softly(
+        _flight,
+        child: Glide(
+          places: _places,
+          child: Text(
+            [
+              if (waiting.any(canBeHeard)) _strings.wordsWaiting,
+              if (!waiting.every(canBeHeard)) _strings.wordsShort,
+            ].join(' '),
+            style: body(14.5, weight: 500, color: tone.faded, height: 1.6),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _place(String word, Tone tone, {bool waits = false}) {
+    final chip = Glide(places: _places, child: _chip(word, tone, waits));
     return InFlight.word(
       _flight,
       word,
@@ -167,15 +212,33 @@ class _WordsPageState extends State<WordsPage> {
     );
   }
 
-  Widget _chip(String word, Tone tone) => DecoratedBox(
-    decoration: BoxDecoration(color: tone.card, borderRadius: Message.corners()),
+  Widget _chip(String word, Tone tone, bool waits) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: waits
+          ? Color.alphaBlend(tone.card.withValues(alpha: .45), tone.ground)
+          : tone.card,
+      borderRadius: Message.corners(),
+    ),
     child: Padding(
       padding: const EdgeInsetsDirectional.only(start: 17),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Flexible(
-            child: Text(word, style: body(17, weight: 600, color: tone.ink)),
+            child: waits && canBeHeard(word)
+                ? Pressable(
+                    label: '${_strings.useAgain} $word',
+                    onTap: () => _useAgain(word),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Align(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: _name(word, tone.faded),
+                      ),
+                    ),
+                  )
+                : _name(word, waits ? tone.faded : tone.ink),
           ),
           Pressable(
             label: '${_strings.delete} $word',
@@ -189,6 +252,9 @@ class _WordsPageState extends State<WordsPage> {
       ),
     ),
   );
+
+  Widget _name(String word, Color color) =>
+      Text(word, style: body(17, weight: 600, color: color));
 
   Widget _writing(Tone tone) => Padding(
     padding: EdgeInsets.fromLTRB(22, 6, 22, 12 + MediaQuery.paddingOf(context).bottom),

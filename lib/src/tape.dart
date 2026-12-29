@@ -24,6 +24,14 @@ class Tape extends ChangeNotifier {
   final seconds = ValueNotifier(0);
   double get level => levels.lastOrNull ?? 0;
 
+  /// How long the sound heard since [begin] is, counted in the sound itself.
+  Duration get heard => Duration(
+    microseconds:
+        ((levels.length - _before) * _step + _filled) *
+        Duration.microsecondsPerSecond ~/
+        Recognizer.sampleRate,
+  );
+
   /// Starts again, after what the note was made from [before].
   void begin([List<double>? before]) {
     levels

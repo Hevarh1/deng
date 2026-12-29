@@ -43,16 +43,45 @@ enum Assistant {
   }
 }
 
-/// What an assistant is asked to do with [text].
-String grammarPrompt(String text, Dialect dialect) {
-  final (name, script) = switch (dialect) {
-    Dialect.sorani => ('Sorani', 'Arabic'),
-    Dialect.kurmanji => ('Kurmanji', 'Latin'),
-  };
-  return 'Fix the grammar, spelling and punctuation of this Kurdish ($name) text. '
-      'It was dictated, so a word may be misheard. Keep the meaning, the dialect and '
-      'the $script script. Reply with only the corrected text.\n\n$text';
-}
+/// What an assistant is asked to do with [text]. The instructions are in English: small
+/// models then keep closer to what was said, and it takes less of a page's address. The
+/// examples are general mistakes in the dialect, never words of one text.
+String grammarPrompt(String text, Dialect dialect) => switch (dialect) {
+  Dialect.sorani =>
+    '''
+The text below is Sorani Kurdish. A phone turned speech into this text, so it misheard some words.
+
+Check it word by word. Is it a real Sorani word that people use? Does it make sense in this sentence? If not, replace it with the real Sorani word that sounds closest and makes sense. Never invent a word that does not exist in Sorani.
+
+Common mistakes:
+1. «گ» became «ج», and «ک» became «چ»: جەورە → گەورە, چەس → کەس.
+2. The «ئە» at the start of a verb became «مە»: من مەزانم → من ئەزانم. «مە» is only for telling someone not to do something: مەڕۆ.
+3. Words were joined or split: پێمخۆشە → پێم خۆشە.
+4. Similar letters: ر/ڕ, ل/ڵ, و/ۆ/وو, ی/ێ, ب/پ, د/ت, س/ز.
+
+Do not change correct words, names of people and places, or everyday English words. Keep the speaker's dialect: do not turn «ئەچم» into «دەچم», or «دەچم» into «ئەچم». Add nothing and do not translate.
+Write only the corrected Sorani text, with no explanation.
+
+The text:
+$text''',
+  Dialect.kurmanji =>
+    '''
+The text below is Kurmanji Kurdish. A phone turned speech into this text, so it misheard some words.
+
+Check it word by word. Is it a real Kurmanji word that people use? Does it make sense in this sentence? If not, replace it with the real Kurmanji word that sounds closest and makes sense. Never invent a word that does not exist in Kurmanji.
+
+Common mistakes:
+1. Similar letters: e/ê, i/î, u/û, c/ç, s/ş, k/q/x, f/v, b/p, d/t, z/s: sepze → sebze.
+2. The start of a verb (di-, bi-, na-, ne-) is wrong or missing: ez tizanim → ez dizanim.
+3. Words were joined or split: jibote → ji bo te.
+4. Names of people and places were written in lower case. A word after a greeting, or before «jî», is often a name: silav azad → silav Azad. Keep the name and only give it a capital letter. Never turn a name into another word.
+
+If you are not sure about a word, leave it as it is. Do not change correct words, swap them for synonyms, or change everyday English words. Keep the speaker's dialect. Add nothing and do not translate.
+Write only the corrected Kurmanji text, with no explanation.
+
+The text:
+$text''',
+};
 
 /// Lets the user choose an assistant and hands it the text with the question. The
 /// app itself stays offline: the other app does the sending.

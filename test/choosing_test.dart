@@ -65,7 +65,7 @@ void main() {
       'rûniştim û me heta êvarê çay vexwar.',
       kurmanji: true,
     );
-    add(ago(0, 0, 5), 'بیرم بخەرەوە دایکم تەلەفۆن بکەم.');
+    add(ago(0, 0, 5), 'بیرم بخەرەوە تەلەفون بۆ دایکم بکەم.');
     add(ago(0, 0, 12), 'سڵاو، گەیشتیتەوە ماڵەوە؟', typed: true);
     add(
       ago(0, 0, 31),

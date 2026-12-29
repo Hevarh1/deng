@@ -155,19 +155,55 @@ const _errorLength = 512;
 /// tinyasr leans towards at most this many words and two-word names at once.
 const _favouredLimit = 32;
 
-/// The start of [words] that tinyasr has room for, as the text it takes them from.
-String favoured(List<String> words) {
-  final kept = <String>[];
+/// Which of [words], newest first, tinyasr will be given, and which have to wait:
+/// those it has no room for, and those too short for it to take.
+({List<String> heard, List<String> waiting}) sortWords(List<String> words) {
+  final heard = <String>[], waiting = <String>[];
   var used = 0;
   for (final word in words) {
-    // Each word counts, and so does each pair of neighbours in a longer name.
-    used += 2 * word.split(' ').length - 1;
-    if (used > _favouredLimit) break;
-    kept.add(word);
+    final room = _roomFor(word);
+    // Once it is full, no older word slips in before a newer one.
+    if (room > 0) used += room;
+    (room > 0 && used <= _favouredLimit ? heard : waiting).add(word);
   }
-  // Without the dashes, neighbouring entries would be taken for one name.
-  return kept.join(' - ');
+  return (heard: heard, waiting: waiting);
 }
+
+/// Whether tinyasr takes any part of [word], if there is room.
+bool canBeHeard(String word) => _roomFor(word) > 0;
+
+/// Each part of a name counts, and so does each pair of neighbours.
+int _roomFor(String word) {
+  var room = 0, joined = false;
+  for (final part in _spelled(word).split(' ')) {
+    final taken = _isTaken(part);
+    if (taken) room += joined ? 2 : 1;
+    joined = taken;
+  }
+  return room;
+}
+
+final _letter = RegExp(r'\p{L}', unicode: true);
+final _digit = RegExp(r'\p{N}', unicode: true);
+
+/// The same rules as in tinyasr's context.rs, which skips the others silently.
+bool _isTaken(String part) =>
+    part.runes.length >= 3 &&
+    _letter.allMatches(part).length >= 2 &&
+    _digit.allMatches(part).length <= 2;
+
+/// [word] in the letters the model writes. It has none of those of an Arabic
+/// keyboard, and tinyasr skips a word with a letter that the model does not have.
+String _spelled(String word) => word
+    .replaceAll(RegExp('[\u064A\u0649]'), '\u06CC') // ي ى → ی
+    .replaceAll('\u0643', '\u06A9') // ك → ک
+    .replaceAll('\u06BE', '\u0647') // ھ → ه
+    .replaceAll('\u0647\u200C', '\u06D5') // ه and a gap → ە
+    .replaceAll(RegExp('[\u0640\u200B-\u200F]'), ''); // Marks without a sound.
+
+/// The words that tinyasr is given, as the text it takes them from.
+// Without the dashes, neighbouring entries would be taken for one name.
+String favoured(List<String> words) => sortWords(words).heard.map(_spelled).join(' - ');
 
 /// How strongly to lean, per piece of a word.
 const _lean = 3.0;

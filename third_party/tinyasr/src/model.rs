@@ -1303,6 +1303,14 @@ impl IhCache {
 /// Most zero-duration tokens on one frame in TDT greedy before it is forced on (the server scorer's max_sym).
 const TDT_MAX_SYM: usize = 5;
 
+/// What a blank costs the TDT beam where the VAD hears speech (log-probability). Every token pays for its duration
+/// too, while the ways to write nothing differ only in theirs and are added up into one hypothesis: on a voice
+/// the model is unsure of, writing nothing at all then beat every text, and up to 20 s of clear speech came out empty.
+/// Not outside speech, where the model would write words on noise and music.
+const BLANK_COST: f32 = 1.0;
+/// Frames (40 ms) after a sound in which its word can still be written (the model is ~0.32 s late).
+const LATE: usize = 12;
+
 /// One beam-search hypothesis: decoder state, total log-probability, tokens, context graph state.
 #[derive(Clone)]
 pub struct Hyp {
@@ -2217,6 +2225,7 @@ impl Model {
         lang: usize,
         beam: usize,
         ctx: Option<&crate::context::ContextGraph>,
+        speech: &[bool],
     ) -> Vec<Token> {
         let ep = self.joiner.enc.apply(enc, t);
         let mut ihc = IhCache::default();
@@ -2250,6 +2259,9 @@ impl Model {
         buckets[0] = self.start_beam(lang);
         for i in 0..t {
             let mut cur = core::mem::take(&mut buckets[i]);
+            // see BLANK_COST; a word is written up to LATE frames after its sound
+            let spoken = speech[i.saturating_sub(LATE).min(speech.len())..(i + 1).min(speech.len())].iter().any(|v| *v);
+            let blank_cost = if spoken { BLANK_COST } else { 0.0 };
             for _round in 0..=TDT_MAX_SYM {
                 if cur.is_empty() {
                     break;
@@ -2290,6 +2302,7 @@ impl Model {
                         } else {
                             val
                         };
+                        let biased = if ids[idx] == 0 { biased - blank_cost } else { biased };
                         if top.len() < kk || biased > top.last().unwrap().0 {
                             let pos = top.iter().position(|&(v, _)| biased > v).unwrap_or(top.len());
                             top.insert(pos, (biased, idx));
@@ -2407,9 +2420,9 @@ impl Model {
     /// this thread alone (the encoder still on all): its steps are small, and the other threads sleep through it
     /// instead of spinning between them (live re-decodes on a phone: ~10% fewer cycles, words ~7 ms later). The same
     /// results either way.
-    pub fn full(&self, audio: &[f32], lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
+    pub fn full(&self, audio: &[f32], lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>, speech: &[bool]) -> Vec<Token> {
         match self.encode_audio(audio, lang) {
-            Some((enc, te)) => self.search(&enc, te, lang, beam, serial_dec, ctx),
+            Some((enc, te)) => self.search(&enc, te, lang, beam, serial_dec, ctx, speech),
             None => Vec::new(),
         }
     }
@@ -2424,12 +2437,13 @@ impl Model {
         Some(self.encode_full(&feats, t, lang))
     }
 
-    /// The decoding of an encoder output (`te` frames): beam search, or greedy for `beam` 1.
-    pub fn search(&self, enc: &[f32], te: usize, lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>) -> Vec<Token> {
+    /// The decoding of an encoder output (`te` frames): beam search, or greedy for `beam` 1. `speech`: the VAD's flag of
+    /// each frame (for the TDT beam: [`BLANK_COST`]).
+    pub fn search(&self, enc: &[f32], te: usize, lang: usize, beam: usize, serial_dec: bool, ctx: Option<&crate::context::ContextGraph>, speech: &[bool]) -> Vec<Token> {
         let search = || {
             if beam > 1 {
                 if let Some(dur) = &self.dur {
-                    return self.beam_tdt(dur, enc, te, lang, beam, ctx);
+                    return self.beam_tdt(dur, enc, te, lang, beam, ctx, speech);
                 }
                 let mut hyps = self.start_beam(lang);
                 self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam, ctx);

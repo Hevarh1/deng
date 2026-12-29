@@ -1,7 +1,7 @@
 name: deng
 description: On-device Kurdish speech to text (Sorani and Kurmanji).
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+8
 
 environment:
   sdk: ^3.10.7
@@ -35,6 +35,8 @@ flutter:
     - assets/fonts/OFL-NotoNaskhArabic.txt
     - assets/fonts/OFL-Amiri.txt
     - assets/fonts/OFL-Katibeh.txt
+    - assets/scenes/
+    - assets/scenes/small/
   fonts:
     - family: NotoKufiArabic
       fonts:

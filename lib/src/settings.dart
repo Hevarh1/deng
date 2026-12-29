@@ -4,10 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 /// As in pubspec.yaml; a test compares them.
-const appVersion = '0.1.0';
-
-/// Where its source is, which its licence asks to be told to whoever has the app.
-const appSource = 'github.com/Hevarh1/deng';
+const appVersion = '1.0.0';
 
 /// What the user has set for the whole app. It is read before the first frame, so
 /// that the app never starts in one look and changes to another.

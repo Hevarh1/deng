@@ -75,19 +75,32 @@ class ShelfNames extends StatelessWidget {
   }
 }
 
-/// Every picture at once, shelf by shelf. Gives back the one that is chosen.
+/// Every picture at once, shelf by shelf, after the way to the user's own photo. Gives
+/// back the [GalleryPicture] that is chosen, or [ownPhoto].
 class GalleryPage extends StatefulWidget {
-  const GalleryPage({super.key, required this.dialect, required this.chosen});
+  const GalleryPage({
+    super.key,
+    required this.dialect,
+    required this.chosen,
+    this.hasPhoto = false,
+  });
   final Dialect dialect;
+
+  /// Whether a photo of their own has been picked already.
+  final bool hasPhoto;
+
+  /// Chosen instead of a picture: a photo is to be picked.
+  static const ownPhoto = #ownPhoto;
 
   /// The id of the picture in use, if it is one of these.
   final String? chosen;
 
-  static Future<GalleryPicture?> open(
+  static Future<Object?> open(
     BuildContext context, {
     required Dialect dialect,
     required String? chosen,
-  }) => showModalBottomSheet<GalleryPicture>(
+    required bool hasPhoto,
+  }) => showModalBottomSheet<Object>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -101,7 +114,7 @@ class GalleryPage extends StatefulWidget {
       data: studioTheme(context),
       child: Directionality(
         textDirection: dialect.direction,
-        child: GalleryPage(dialect: dialect, chosen: chosen),
+        child: GalleryPage(dialect: dialect, chosen: chosen, hasPhoto: hasPhoto),
       ),
     ),
   );
@@ -189,6 +202,7 @@ class _GalleryPageState extends State<GalleryPage> {
             ],
           ),
         ),
+        _ownPhoto(tone, strings),
         ShelfNames(shelf: _shelf, onTap: _go, strings: strings),
         Expanded(
           child: LayoutBuilder(
@@ -257,6 +271,45 @@ class _GalleryPageState extends State<GalleryPage> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Above the shelves and staying there, so that it is not looked for.
+  Widget _ownPhoto(Tone tone, Strings strings) {
+    final words = widget.hasPhoto ? strings.changePhoto : strings.addPhoto;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_side, 6, _side, 2),
+      child: Pressable(
+        label: words,
+        onTap: () => Navigator.pop(context, GalleryPage.ownPhoto),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: tone.accent,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                widget.hasPhoto ? Icons.cached : Icons.add_photo_alternate_outlined,
+                size: 24,
+                color: tone.onAccent,
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  words,
+                  textAlign: TextAlign.center,
+                  style: label(17, color: tone.onAccent),
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

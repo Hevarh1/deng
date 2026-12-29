@@ -49,6 +49,7 @@ class FakeHomeState extends State<FakeHome> {
   late var opened = widget.open != null;
   late var created = widget.open?.created ?? DateTime(2026, 12, 29, 9);
   late List<double>? voice = widget.open?.recorded;
+  late Duration? length = widget.open?.length;
   ({String settled, String unsure})? heard;
   var records = 0, stops = 0;
 
@@ -73,7 +74,14 @@ class FakeHomeState extends State<FakeHome> {
   }
 
   void save() => widget.store?.put(
-    Note(id: id, created: created, dialect: dialect, text: text.text, recorded: voice),
+    Note(
+      id: id,
+      created: created,
+      dialect: dialect,
+      text: text.text,
+      recorded: voice,
+      length: length,
+    ),
   );
 
   void open(Note? note) => setState(() {
@@ -82,6 +90,7 @@ class FakeHomeState extends State<FakeHome> {
     dialect = note?.dialect ?? dialect;
     text.text = note?.text ?? '';
     voice = note?.recorded;
+    length = note?.length;
   });
 
   void record() {
@@ -107,7 +116,15 @@ class FakeHomeState extends State<FakeHome> {
     if (text.text.isEmpty) {
       opened = false;
     } else {
-      if (tape.levels.isNotEmpty) voice = VoicePrint.of(tape.levels);
+      if (tape.levels.isNotEmpty) {
+        length = voice == null
+            ? tape.heard
+            : switch (length) {
+                final before? => before + tape.heard,
+                null => null,
+              };
+        voice = VoicePrint.of(tape.levels);
+      }
       save();
     }
     heard = null;
@@ -149,6 +166,7 @@ class FakeHomeState extends State<FakeHome> {
     focus: focus,
     heard: heard,
     voice: voice,
+    length: length,
     tape: tape,
     progress: progress,
     rereads: false,

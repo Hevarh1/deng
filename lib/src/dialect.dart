@@ -50,6 +50,9 @@ class Strings {
     required this.noSpeech,
     required this.myWords,
     required this.wordsHelp,
+    required this.wordsWaiting,
+    required this.wordsShort,
+    required this.useAgain,
     required this.wordHint,
     required this.add,
     required this.addToWords,
@@ -77,6 +80,11 @@ class Strings {
     required this.picture,
     required this.today,
     required this.yesterday,
+    required this.beforeNoon,
+    required this.afterNoon,
+    required this.beforeNoonSpoken,
+    required this.afterNoonSpoken,
+    required this.voiceLength,
     required this.search,
     required this.nothingFound,
     required this.back,
@@ -94,11 +102,15 @@ class Strings {
     required this.pasteHint,
     required this.pasteThere,
     required this.ownPicture,
+    required this.addPhoto,
+    required this.changePhoto,
+    required this.change,
     required this.manyPictures,
     required this.looks,
     required this.gallery,
     required this.allPictures,
     required this.anyPicture,
+    required this.words,
     required this.realPictures,
     required this.places,
     required this.nature,
@@ -122,10 +134,13 @@ class Strings {
     required this.aboutText,
     required this.worksOffline,
     required this.staysHere,
-    required this.freeAndOpen,
     required this.version,
+    required this.privacy,
+    required this.privacyText,
+    required this.privacyParts,
     required this.licences,
     required this.licencesHelp,
+    required this.others,
     required this.chooseDialect,
     required this.speakTitle,
     required this.speakText,
@@ -147,21 +162,45 @@ class Strings {
   final String microphoneOff, recordingFailed, loadingFailed, retry;
   final String openAudio, readingAudio, audioFailed, noSpeech;
   final String myWords, wordsHelp, wordHint, add, addToWords, wordAdded;
+
+  /// Above the words that are not listened for: why not, for want of room or of
+  /// letters, and what a tap on one does.
+  final String wordsWaiting, wordsShort, useAgain;
   final String saveImage, imageSaved, saveFailed, post, square, story;
   final String color, background, font, size, none, box, lines, opacity, shadow;
   final String right, centre, left, automatic, otherColor;
   final String editText, reset, done, cancel, moveHint;
   final String speak, picture, today, yesterday, search, nothingFound, back;
   final String photoFailed;
+
+  /// The marks of a time of day, and the words they stand for.
+  final String beforeNoon, afterNoon, beforeNoonSpoken, afterNoonSpoken;
+
+  /// With `{n}` for how long, as a screen reader says it.
+  final String voiceLength;
   final String select, all, pastWeek, olderThanMonth;
-  final String grammar, fixGrammar, grammarHelp, pasteHint, pasteThere, ownPicture;
+  final String grammar, fixGrammar, grammarHelp, pasteHint, pasteThere;
+
+  /// The user's own photo behind the words: what it is called, and what to do.
+  final String ownPicture, addPhoto, changePhoto;
+
+  /// [changePhoto] in one word, for under the photo itself.
+  final String change;
 
   final String looks, gallery, allPictures, anyPicture, realPictures;
+
+  /// What is written on a picture, against what is behind it.
+  final String words;
   final String places, nature, crafts, occasions;
   final String redo, align, outline, voiceWave, fromPicture, brightness, zoom;
   final String settings, appearance, likePhone, lightMode, darkMode;
   final String dialect, dialectHelp, about, aboutText, worksOffline, staysHere;
-  final String freeAndOpen, version, licences, licencesHelp;
+  final String version, licences, licencesHelp, others;
+
+  /// The privacy policy: what comes first, and then each part under its title. It says
+  /// what PRIVACY.md says.
+  final String privacy, privacyText;
+  final List<(String, String)> privacyParts;
 
   /// The introduction: a title and a sentence for each of its steps.
   final String chooseDialect, speakTitle, speakText, fileTitle, fileText;
@@ -211,6 +250,11 @@ class Strings {
     wordsHelp:
         'ئەگەر ناوێک یان وشەیەک بە هەڵە دەنووسرێت، لێرە زیادی بکە. '
         'جاری داهاتوو باشتر دەناسرێتەوە.',
+    wordsWaiting:
+        'تەنها نوێترین وشەکان بەکاردێن. '
+        'دەست لە وشەیەکی کاڵ بدە بۆ ئەوەی دیسان بەکاربێت.',
+    wordsShort: 'وشەی کەمتر لە سێ پیت بەکارنایەت.',
+    useAgain: 'دیسان بەکاری بهێنە:',
     wordHint: 'ناو یان وشەیەک بنووسە',
     add: 'زیادکردن',
     addToWords: 'زیادکردن بۆ وشەکانم',
@@ -238,6 +282,11 @@ class Strings {
     picture: 'وێنە',
     today: 'ئەمڕۆ',
     yesterday: 'دوێنێ',
+    beforeNoon: 'پ.ن',
+    afterNoon: 'د.ن',
+    beforeNoonSpoken: 'پێش نیوەڕۆ',
+    afterNoonSpoken: 'دوای نیوەڕۆ',
+    voiceLength: 'درێژیی دەنگ {n}',
     search: 'گەڕان',
     nothingFound: 'هیچ نەدۆزرایەوە.',
     back: 'گەڕانەوە',
@@ -255,11 +304,15 @@ class Strings {
     pasteHint: 'دەقەکە کۆپیش کرا. ئەگەر دەرنەکەوت، لێرە دایبنێ.',
     pasteThere: 'دەقەکە کۆپی دەکرێت، لەوێ دایبنێ.',
     ownPicture: 'وێنەی خۆت',
+    addPhoto: 'وێنەی خۆت زیاد بکە',
+    changePhoto: 'وێنەکە بگۆڕە',
+    change: 'بیگۆڕە',
     manyPictures: 'دەقەکە درێژە، بۆیە بووە بە {n} وێنە',
     looks: 'شێواز',
     gallery: 'گەلەری',
     allPictures: 'هەموو وێنەکان',
     anyPicture: 'بە هەڵکەوت',
+    words: 'دەق',
     realPictures: 'ڕاستەقینە',
     places: 'شوێنەکان',
     nature: 'سروشت و ژیان',
@@ -284,10 +337,36 @@ class Strings {
         'دەنگ قسەی کوردیت بۆ دەکاتە دەق، بە سۆرانی و کورمانجی. دواتر دەتوانیت دەقەکە هاوبەش بکەیت یان بیخەیتە سەر وێنەیەک.',
     worksOffline: 'بێ ئینتەرنێت کار دەکات',
     staysHere: 'دەنگ و نووسینەکانت لە مۆبایلەکەتدا دەمێننەوە',
-    freeAndOpen: 'بێ بەرامبەرە و سەرچاوەکەی کراوەیە',
     version: 'وەشانی',
+    privacy: 'پاراستنی نهێنی',
+    privacyText:
+        'دەنگ لەسەر مۆبایلەکەت قسە دەکاتە دەق. مۆڵەتی ئینتەرنێت و هەژمار و ڕیکلامی نییە، و چاودێریت ناکات. '
+        'هیچ زانیارییەکت بۆ دروستکەری بەرنامەکە نانێردرێت.',
+    privacyParts: [
+      (
+        'مایکرۆفۆن',
+        'تەنها کاتێک تۆمار دەکەیت بەکاردێت. قسەکەت لەسەر مۆبایلەکە دەکرێتە دەق، و دەنگەکە هەڵناگیرێت.',
+      ),
+      (
+        'نووسینەکانت',
+        'دەقەکان، شەپۆلێکی بچووکی دەنگی هەر نووسینێک، وشەکانت و ڕێکخستنەکانت تەنها لە مۆبایلەکەتدا هەڵدەگیرێن. '
+            'بە سڕینەوەی نووسینێک یان بەرنامەکە، ئەوانیش دەسڕێنەوە.',
+      ),
+      (
+        'فایل و وێنە',
+        'بەرنامەکە تەنها ئەوانە دەخوێنێتەوە کە خۆت هەڵیاندەبژێریت یان لەگەڵ دەنگ هاوبەشیان دەکەیت. '
+            'لەوانەیە کۆپییەکی کاتی لە مۆبایلەکەدا بمێنێتەوە، تا یەکێکی تر جێگەی دەگرێتەوە یان دەسڕێتەوە.',
+      ),
+      (
+        'هاوبەشکردن',
+        'دەق یان وێنە تەنها کاتێک لە بەرنامەکە دەردەچێت کە خۆت هاوبەشی بکەیت، کۆپی بکەیت یان هەڵیبگریت. '
+            'ئەگەر ڕێزمان بە ChatGPT یان Gemini یان Claude ڕاست بکەیتەوە، دەقەکە دەدرێتە ئەو بەرنامەیە یان ماڵپەڕەکەی، و مەرجەکانی ئەو کاری پێ دەکرێت.',
+      ),
+      ('پرسیار', 'لە لاپەڕەی دەنگ لە Google Play ئیمەیڵێک هەیە بۆ پەیوەندی.'),
+    ],
     licences: 'مۆڵەتەکان',
     licencesHelp: 'ئەو نەرمەکاڵا و فۆنتانەی کە ئەم بەرنامەیەیان پێ دروست کراوە',
+    others: 'ئەوانی تر',
     chooseDialect: 'بە کام زاراوە قسە دەکەیت؟',
     speakTitle: 'قسە بکە، دەنگ دەینووسێت',
     speakText: 'وشەکان لەگەڵ قسەکردنتدا دەردەکەون، ئەوانەی کاڵترن هێشتا لەوانەیە بگۆڕێن.',
@@ -340,6 +419,11 @@ class Strings {
     wordsHelp:
         'Heke navek an peyvek şaş tê nivîsandin, li vir zêde bike. '
         'Cara din wê baştir bê naskirin.',
+    wordsWaiting:
+        'Tenê peyvên herî nû tên bikaranîn. '
+        'Li peyveke kal bixe da ku dîsa bê bikaranîn.',
+    wordsShort: 'Peyvên ji sê tîpan kurttir nayên bikaranîn.',
+    useAgain: 'Dîsa bi kar bîne:',
     wordHint: 'Navek an peyvekê binivîse',
     add: 'Zêde bike',
     addToWords: 'Li peyvên min zêde bike',
@@ -367,6 +451,11 @@ class Strings {
     picture: 'Wêne',
     today: 'Îro',
     yesterday: 'Duh',
+    beforeNoon: 'BN',
+    afterNoon: 'PN',
+    beforeNoonSpoken: 'berî nîvro',
+    afterNoonSpoken: 'piştî nîvro',
+    voiceLength: 'Dirêjiya dengê {n}',
     search: 'Bigere',
     nothingFound: 'Tiştek nehat dîtin.',
     back: 'Vegere',
@@ -384,11 +473,15 @@ class Strings {
     pasteHint: 'Nivîs hat kopîkirin jî. Heke xuya nebe, li vir pê ve bike.',
     pasteThere: 'Nivîs tê kopîkirin, li wir pê ve bike.',
     ownPicture: 'Wêneyê te',
+    addPhoto: 'Wêneyê xwe zêde bike',
+    changePhoto: 'Wêneyê biguherîne',
+    change: 'Biguherîne',
     manyPictures: 'Nivîs dirêj e, loma bû {n} wêne',
     looks: 'Şêwaz',
     gallery: 'Galerî',
     allPictures: 'Hemû wêne',
     anyPicture: 'Bi rasthatinê',
+    words: 'Nivîs',
     realPictures: 'Rastîn',
     places: 'Cih',
     nature: 'Xweza û jiyan',
@@ -413,10 +506,36 @@ class Strings {
         'Deng axaftina te ya kurdî dike nivîs, bi soranî û kurmancî. Paşê tu dikarî nivîsê parve bikî an jî deynî ser wêneyekî.',
     worksOffline: 'Bê înternet dixebite',
     staysHere: 'Deng û nivîsên te di telefona te de dimînin',
-    freeAndOpen: 'Belaş e û çavkaniya wê vekirî ye',
     version: 'Guhertoya',
+    privacy: 'Nepenî',
+    privacyText:
+        'Deng li ser telefona te axaftinê dike nivîs. Destûra înternetê, hesab û reklam tê de tune ne, û ew te naşopîne. '
+        'Tu agahiyên te ji çêkerê sepanê re nayên şandin.',
+    privacyParts: [
+      (
+        'Mîkrofon',
+        'Tenê dema ku tu tomar dikî tê bikaranîn. Axaftina te li ser telefonê dibe nivîs, û deng nayê hilanîn.',
+      ),
+      (
+        'Nivîsên te',
+        'Nivîs, pêleke biçûk a dengê her nivîsê, peyvên te û mîhengên te tenê di telefona te de tên hilanîn. '
+            'Dema ku tu nivîsekê an sepanê jê bibî, ew jî jê diçin.',
+      ),
+      (
+        'Dosye û wêne',
+        'Sepan tenê yên ku tu hildibijêrî an bi Deng re parve dikî dixwîne. '
+            'Dibe ku kopiyeke demkî di telefonê de bimîne, heta ku yeke din cihê wê bigire an ew were jêbirin.',
+      ),
+      (
+        'Parvekirin',
+        'Nivîs an wêne tenê dema ku tu parve bikî, kopî bikî an tomar bikî ji sepanê derdikeve. '
+            'Heke tu rêzimanê bi ChatGPT, Gemini an Claude rast bikî, nivîs ji wê sepanê an malpera wê re tê dayîn, û mercên wê derbas dibin.',
+      ),
+      ('Pirs', 'Li ser rûpela Deng a Google Play e-nameyek ji bo têkiliyê heye.'),
+    ],
     licences: 'Lîsans',
     licencesHelp: 'Nermalav û fontên ku ev sepan pê hatiye çêkirin',
+    others: 'Yên din',
     chooseDialect: 'Tu bi kîjan zaravayî diaxivî?',
     speakTitle: 'Biaxive, Deng dinivîse',
     speakText: 'Peyv dema ku tu diaxivî xuya dibin, yên kêmreng hîn dikarin biguherin.',

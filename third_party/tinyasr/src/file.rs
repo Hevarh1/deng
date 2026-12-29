@@ -332,11 +332,12 @@ impl Transcription<'_> {
             let last = !end && self.audio_eof && b >= n; // the audio ends inside the sentence
             let a = self.open0.saturating_sub(self.ctx).max(self.base_frame);
             let cg = self.ctx_graph.as_ref();
+            let spoken = |map: &[i64]| -> Vec<bool> { map.iter().map(|&f| self.vf_at(f as usize)).collect() };
             let (tk, map) = match pre {
-                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg), map),
+                Some((map, (enc, te))) => (self.m.asr.search(&enc, te, self.lang, self.beam, false, cg, &spoken(&map)), map),
                 None => {
                     let (x, map) = compress(self.audio_slice(a, b), self.vf_slice(a, b), a as i64);
-                    (self.m.asr.full(&x, self.lang, self.beam, false, cg), map)
+                    (self.m.asr.full(&x, self.lang, self.beam, false, cg, &spoken(&map)), map)
                 }
             };
             let tk: Vec<Token> = if map.is_empty() {

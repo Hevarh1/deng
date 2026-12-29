@@ -158,20 +158,16 @@ class WordSample extends StatelessWidget {
 
 /// A row of cards to choose from, each with its name under it.
 class _Cards extends StatelessWidget {
-  const _Cards({required this.children, this.height = 96});
-  final double height;
+  const _Cards({required this.children});
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: children.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (_, i) => children[i],
-    ),
+  Widget build(BuildContext context) => ListView.separated(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    itemCount: children.length,
+    separatorBuilder: (_, _) => const SizedBox(width: 8),
+    itemBuilder: (_, i) => children[i],
   );
 }
 
@@ -241,35 +237,32 @@ class LookTools extends StatelessWidget {
       style.placing(look.copyWith(align: style.align, wave: style.wave));
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: _Cards(
-      height: 132,
-      children: [
-        for (final (i, look) in looks.indexed)
-          _Card(
-            label: '${strings.looks} ${i + 1}',
-            selected: style == _with(look),
-            onTap: () => onChanged(_with(look)),
-            width: 106,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Thumbnail(scenery),
-                Align(
-                  alignment: const Alignment(0, -.35),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: WordSample(sample, style: look, ink: ink, size: 22),
-                    ),
+  Widget build(BuildContext context) => _Cards(
+    children: [
+      for (final (i, look) in looks.indexed)
+        _Card(
+          label: '${strings.looks} ${i + 1}',
+          selected: style == _with(look),
+          onTap: () => onChanged(_with(look)),
+          width: 92,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Thumbnail(scenery),
+              Align(
+                alignment: const Alignment(0, -.35),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: WordSample(sample, style: look, ink: ink, size: 22),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-      ],
-    ),
+        ),
+    ],
   );
 }
 
@@ -350,8 +343,10 @@ class BackdropTools extends StatelessWidget {
     );
     return ColoredBox(
       color: tone.ground,
-      child: Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Container(
+          margin: const EdgeInsets.all(3),
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
           decoration: BoxDecoration(
             color: backdrop == Backdrop.box ? fill : null,
@@ -364,75 +359,101 @@ class BackdropTools extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisAlignment: MainAxisAlignment.center,
-    children: [
-      SizedBox(
-        height: 78,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              for (final (backdrop, label) in [
-                (Backdrop.none, strings.none),
-                (Backdrop.box, strings.box),
-                (Backdrop.lines, strings.lines),
-              ]) ...[
-                Expanded(
-                  child: _Card(
-                    label: label,
-                    name: label,
-                    selected: style.backdrop == backdrop,
-                    onTap: () => onChanged(style.copyWith(backdrop: backdrop)),
-                    child: _shape(context, backdrop),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final height = box.maxHeight - _Swatches.height;
+      // Where it is low, the names are only for screen readers.
+      final named = height >= 64;
+      return Column(
+        children: [
+          SizedBox(
+            height: height,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  for (final (backdrop, label) in [
+                    (Backdrop.none, strings.none),
+                    (Backdrop.box, strings.box),
+                    (Backdrop.lines, strings.lines),
+                  ]) ...[
+                    _Card(
+                      label: label,
+                      name: named ? label : null,
+                      width: (box.maxWidth * .17).clamp(50, 84),
+                      selected: style.backdrop == backdrop,
+                      onTap: () => onChanged(style.copyWith(backdrop: backdrop)),
+                      child: _shape(context, backdrop),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: IconSlider(
+                      icon: Icons.opacity,
+                      label: strings.opacity,
+                      value: style.opacity,
+                      min: .1,
+                      max: 1,
+                      onChanged: style.backdrop == Backdrop.none
+                          ? null
+                          : (value) => onChanged(style.copyWith(opacity: value)),
+                    ),
                   ),
-                ),
-                if (backdrop != Backdrop.lines) const SizedBox(width: 8),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-      _Swatches(
-        selected: style.backdrop == Backdrop.none ? null : style.backdropColor,
-        known: found,
-        // Choosing a colour is enough to ask for a background.
-        onPicked: (color) => onChanged(
-          style.copyWith(
-            backdropColor: color,
-            backdrop: style.backdrop == Backdrop.none ? Backdrop.box : null,
+          _Swatches(
+            selected: style.backdrop == Backdrop.none ? null : style.backdropColor,
+            known: found,
+            // Choosing a colour is enough to ask for a background.
+            onPicked: (color) => onChanged(
+              style.copyWith(
+                backdropColor: color,
+                backdrop: style.backdrop == Backdrop.none ? Backdrop.box : null,
+              ),
+            ),
+            strings: strings,
           ),
-        ),
-        strings: strings,
-      ),
-      if (style.backdrop != Backdrop.none)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: NamedSlider(
-            icon: Icons.opacity,
-            label: strings.opacity,
-            value: style.opacity,
-            min: .1,
-            max: 1,
-            onChanged: (value) => onChanged(style.copyWith(opacity: value)),
-          ),
-        ),
-    ],
+        ],
+      );
+    },
   );
 }
 
-/// Font, size, alignment, shadow, edge, and the voice.
+/// The parts of [FontTools].
+enum FontPart {
+  font,
+  size,
+  align,
+  shadow;
+
+  String nameIn(Strings strings) => switch (this) {
+    font => strings.font,
+    size => strings.size,
+    align => strings.align,
+    shadow => strings.shadow,
+  };
+}
+
+/// Font, size, alignment, shadow, edge, and the voice: one [part] at a time.
 class FontTools extends StatelessWidget {
   const FontTools({
     super.key,
+    required this.part,
     required this.style,
     required this.onChanged,
+    required this.onReset,
     required this.dialect,
     required this.sample,
     this.voiced = false,
   });
+  final FontPart part;
   final WordStyle style;
   final ValueChanged<WordStyle> onChanged;
+
+  /// Puts the words back as they were at first; null while they are.
+  final VoidCallback? onReset;
   final Dialect dialect;
   final String sample;
 
@@ -440,91 +461,51 @@ class FontTools extends StatelessWidget {
   final bool voiced;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => switch (part) {
+    FontPart.font => _fonts(context),
+    FontPart.size => _size(context),
+    FontPart.align => _align(),
+    FontPart.shadow => _shadow(),
+  };
+
+  Widget _fonts(BuildContext context) {
+    final tone = Tone.of(context);
+    return _Cards(
+      children: [
+        for (final font in PosterFont.values)
+          _Card(
+            label: '${dialect.strings.font} ${font.nameIn(dialect)}',
+            name: font.nameIn(dialect),
+            selected: style.font == font,
+            onTap: () => onChanged(style.copyWith(font: font)),
+            child: ColoredBox(
+              color: tone.ground,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    sample,
+                    style: font.style(21, color: tone.ink),
+                    textScaler: TextScaler.noScaling,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _size(BuildContext context) {
     final tone = Tone.of(context);
     final strings = dialect.strings;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _Cards(
-          height: 78,
-          children: [
-            for (final font in PosterFont.values)
-              _Card(
-                label: '${strings.font} ${font.nameIn(dialect)}',
-                name: font.nameIn(dialect),
-                selected: style.font == font,
-                onTap: () => onChanged(style.copyWith(font: font)),
-                child: ColoredBox(
-                  color: tone.ground,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        sample,
-                        style: font.style(21, color: tone.ink),
-                        textScaler: TextScaler.noScaling,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(
-            children: [
-              // In the order they have on the screen, in either direction.
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: _Segments(
-                  selected: const [
-                    TextAlign.left,
-                    TextAlign.center,
-                    TextAlign.right,
-                  ].indexOf(style.align),
-                  choices: [
-                    (Icons.format_align_left, strings.left),
-                    (Icons.format_align_center, strings.centre),
-                    (Icons.format_align_right, strings.right),
-                  ],
-                  onSelected: (i) => onChanged(
-                    style.copyWith(
-                      align: const [TextAlign.left, TextAlign.center, TextAlign.right][i],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              _Switch(
-                icon: Icons.filter_drama_outlined,
-                label: strings.shadow,
-                on: style.shadow,
-                onTap: () => onChanged(style.copyWith(shadow: !style.shadow)),
-              ),
-              _Switch(
-                icon: Icons.border_color_outlined,
-                label: strings.outline,
-                on: style.outline,
-                onTap: () => onChanged(style.copyWith(outline: !style.outline)),
-              ),
-              if (voiced)
-                _Switch(
-                  icon: Icons.graphic_eq,
-                  label: strings.voiceWave,
-                  on: style.wave,
-                  onTap: () => onChanged(style.copyWith(wave: !style.wave)),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: NamedSlider(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          NamedSlider(
             icon: Icons.format_size,
             label: strings.size,
             value: style.scale,
@@ -532,124 +513,105 @@ class FontTools extends StatelessWidget {
             max: WordStyle.maxScale,
             onChanged: (value) => onChanged(style.copyWith(scale: value)),
           ),
-        ),
-      ],
-    );
-  }
-}
-
-/// One of a few, on a shared ground; what marks it slides from one to the next.
-class _Segments extends StatelessWidget {
-  const _Segments({
-    required this.selected,
-    required this.choices,
-    required this.onSelected,
-  });
-  final int selected;
-  final List<(IconData, String)> choices;
-  final ValueChanged<int> onSelected;
-
-  static const _width = 50.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = Tone.of(context);
-    return Container(
-      height: 48,
-      width: _width * choices.length,
-      decoration: BoxDecoration(
-        color: tone.ground,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Stack(
-        children: [
-          AnimatedPositioned(
-            duration: lasting(context, 340),
-            curve: const Cubic(.3, 1.3, .5, 1),
-            left: _width * selected + 4,
-            top: 4,
-            bottom: 4,
-            width: _width - 8,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tone.ink,
-                borderRadius: BorderRadius.circular(11),
+          Pressable(
+            label: strings.reset,
+            onTap: onReset,
+            child: SizedBox(
+              height: 48,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.restart_alt, size: 22, color: tone.ink),
+                    const SizedBox(width: 8),
+                    Text(strings.reset, style: label(14.5, color: tone.ink)),
+                  ],
+                ),
               ),
             ),
-          ),
-          Row(
-            children: [
-              for (final (i, (icon, label)) in choices.indexed)
-                Pressable(
-                  label: label,
-                  selected: i == selected,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onSelected(i);
-                  },
-                  child: SizedBox(
-                    width: _width,
-                    height: 48,
-                    child: Icon(
-                      icon,
-                      size: 22,
-                      color: i == selected ? tone.card : tone.faded,
-                    ),
-                  ),
-                ),
-            ],
           ),
         ],
       ),
     );
   }
+
+  Widget _align() {
+    final strings = dialect.strings;
+    // In the order they have on the screen, in either direction.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: _Choices([
+        for (final (align, icon, name) in [
+          (TextAlign.left, Icons.format_align_left, strings.left),
+          (TextAlign.center, Icons.format_align_center, strings.centre),
+          (TextAlign.right, Icons.format_align_right, strings.right),
+        ])
+          (
+            icon: icon,
+            name: name,
+            on: style.align == align,
+            onTap: () => onChanged(style.copyWith(align: align)),
+          ),
+      ]),
+    );
+  }
+
+  Widget _shadow() {
+    final strings = dialect.strings;
+    return _Choices([
+      (
+        icon: Icons.filter_drama_outlined,
+        name: strings.shadow,
+        on: style.shadow,
+        onTap: () => onChanged(style.copyWith(shadow: !style.shadow)),
+      ),
+      (
+        icon: Icons.border_color_outlined,
+        name: strings.outline,
+        on: style.outline,
+        onTap: () => onChanged(style.copyWith(outline: !style.outline)),
+      ),
+      if (voiced)
+        (
+          icon: Icons.graphic_eq,
+          name: strings.voiceWave,
+          on: style.wave,
+          onTap: () => onChanged(style.copyWith(wave: !style.wave)),
+        ),
+    ]);
+  }
 }
 
-/// Something that is on or off, with its name beside it.
-class _Switch extends StatelessWidget {
-  const _Switch({
-    required this.icon,
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
+typedef _Choice = ({IconData icon, String name, bool on, VoidCallback onTap});
+
+/// A few things that are on or off, side by side over the whole width.
+class _Choices extends StatelessWidget {
+  const _Choices(this.choices);
+  final List<_Choice> choices;
 
   @override
   Widget build(BuildContext context) {
     final tone = Tone.of(context);
-    final color = on ? tone.card : tone.ink;
-    return Pressable(
-      label: label,
-      selected: on,
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onTap();
-      },
-      child: AnimatedContainer(
-        duration: lasting(context, 240),
-        curve: Curves.easeOutCubic,
-        height: 48,
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: on ? tone.ink : tone.ground,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            MorphIcon(on ? Icons.check : icon, size: 20, color: color),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: body(13.5, weight: 600, color: color, height: 1.4),
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        spacing: 10,
+        children: [
+          for (final choice in choices)
+            Expanded(
+              child: _Card(
+                label: choice.name,
+                name: choice.name,
+                selected: choice.on,
+                onTap: choice.onTap,
+                child: ColoredBox(
+                  color: tone.ground,
+                  child: Icon(choice.icon, size: 26, color: tone.ink),
+                ),
+              ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -713,6 +675,8 @@ class _Swatches extends StatelessWidget {
   /// Goes back to the colour the app would choose; null if there is none.
   final VoidCallback? automatic;
 
+  static const height = 52.0;
+
   Future<void> _mix(BuildContext context) async {
     final color = await showDialog<Color>(
       context: context,
@@ -723,7 +687,7 @@ class _Swatches extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 52,
+    height: height,
     child: ListView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16),

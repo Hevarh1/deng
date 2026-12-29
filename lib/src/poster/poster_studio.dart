@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -16,10 +17,11 @@ import 'poster.dart';
 import 'picture_strip.dart';
 import 'poster_gestures.dart';
 import 'studio_parts.dart';
+import 'tool_desk.dart';
 import 'word_style.dart';
 import 'word_tools.dart';
 
-enum _Tool { picture, looks, font, color, background }
+enum _Tool { photo, picture, looks, font, color }
 
 /// Everything about the picture that a change can alter, to go back to.
 typedef _Moment = ({
@@ -92,7 +94,17 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
   /// moved on.
   var _look = const WordStyle();
   final _places = <int, WordStyle>{};
-  var _tool = _Tool.picture;
+
+  /// The tool whose choices are open; null while the tools themselves are shown.
+  _Tool? _tool;
+  var _fontPart = FontPart.font;
+
+  /// Whether the colour tool is at what is behind the words.
+  var _behind = false;
+
+  /// Whether it is still said what fingers can do with the words.
+  var _hinting = true;
+  Timer? _hintFor;
   Grip? _grip;
   var _working = false;
   var _saved = false;
@@ -114,6 +126,12 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
         );
       });
     _findColors();
+    _hintFor = Timer(const Duration(seconds: 7), () {
+      // Someone who listens to the screen needs longer.
+      if (mounted && !MediaQuery.accessibleNavigationOf(context)) {
+        setState(() => _hinting = false);
+      }
+    });
   }
 
   Strings get _strings => widget.dialect.strings;
@@ -142,6 +160,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
   /// Keeps how things are before a change. Changes of one [kind] that follow each
   /// other closely, as under a moving finger, are undone together.
   void _keep(Object kind) {
+    _hinting = false;
     final same = kind == _lastChange && _sinceChange.elapsedMilliseconds < 700;
     _lastChange = kind;
     _sinceChange
@@ -169,6 +188,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
           _picture = other;
           _onPhoto = false;
       }
+      if (_tool == _Tool.photo && !_onPhoto) _tool = _Tool.picture;
       _format = moment.format;
       _text = moment.text;
       _page = moment.page;
@@ -198,6 +218,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _savedFor?.cancel();
+    _hintFor?.cancel();
     _glide.dispose();
     _swipe.dispose();
     for (final Lit held in [..._held, ..._open]) {
@@ -315,13 +336,19 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
     unawaited(_findColors());
   }
 
-  /// Goes back to the photo that was picked, or picks one: the first, or another.
-  Future<void> _choosePhoto() async {
+  /// Goes back to the photo that was picked, or picks one: the first, or another. With
+  /// [another] it picks one even while a photo waits to be gone back to. Either way its
+  /// own tool is open afterwards.
+  Future<void> _choosePhoto({bool another = false}) async {
+    if (_picking) return;
     unawaited(HapticFeedback.selectionClick());
     _opening = null;
-    if (_photo != null && !_onPhoto) {
+    if (!another && _photo != null && !_onPhoto) {
       _keep(Object());
-      _relay(() => _onPhoto = true);
+      _relay(() {
+        _onPhoto = true;
+        _tool = _Tool.photo;
+      });
       return _findColors();
     }
     setState(() => _picking = true);
@@ -342,6 +369,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
       _relay(() {
         _photo = photo;
         _onPhoto = true;
+        _tool = _Tool.photo;
       });
       unawaited(_findColors());
     } catch (e) {
@@ -442,67 +470,168 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
       );
   }
 
+  void _openTool(_Tool? tool) {
+    if (tool == _tool) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _tool = tool);
+  }
+
+  void _closeTool() => _openTool(null);
+
   @override
   Widget build(BuildContext context) {
     final tone = Tone.of(context);
     return AnnotatedRegion(
       value: systemBars(tone),
-      child: Scaffold(
-        backgroundColor: tone.ground,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              _top(tone),
-              _count(tone),
-              Expanded(child: _preview()),
-              Appear(
-                after: const Duration(milliseconds: 160),
-                from: const Offset(0, 90),
-                child: _desk(tone),
-              ),
-            ],
+      child: PopScope(
+        // Going back closes the open tool first.
+        canPop: _tool == null,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) _closeTool();
+        },
+        child: Scaffold(
+          backgroundColor: tone.ground,
+          // Words are edited in a window of their own, which makes room for the keyboard.
+          resizeToAvoidBottomInset: false,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _top(tone),
+                Expanded(child: _stage(tone)),
+                _count(tone),
+                Appear(
+                  after: const Duration(milliseconds: 160),
+                  from: const Offset(0, 90),
+                  child: _desk(tone),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _setFormat(int i) {
-    if (i == _format.index) return;
+  void _setFormat(PosterFormat format) {
+    if (format == _format) return;
+    unawaited(HapticFeedback.selectionClick());
     _keep(Object());
-    _relay(() => _format = PosterFormat.values[i]);
+    _relay(() => _format = format);
   }
 
-  Widget _top(Tone tone) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    child: Row(
-      children: [
-        IconButton(
-          onPressed: () => Navigator.maybePop(context),
-          tooltip: _strings.back,
-          color: tone.ink,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 246),
-              child: StrokeTabs(
-                selected: _format.index,
-                onSelected: _setFormat,
-                labels: [_strings.post, _strings.square, _strings.story],
+  String _formatName(PosterFormat format) => switch (format) {
+    PosterFormat.post => _strings.post,
+    PosterFormat.square => _strings.square,
+    PosterFormat.story => _strings.story,
+  };
+
+  Widget _top(Tone tone) {
+    Widget button(IconData icon, String label, VoidCallback? onTap) => IconButton(
+      onPressed: onTap,
+      tooltip: label,
+      color: tone.ink,
+      disabledColor: tone.ink.withValues(alpha: .28),
+      icon: Icon(icon),
+    );
+    final changed = _before.isNotEmpty || _after.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: [
+          button(Icons.arrow_back, _strings.back, () => Navigator.maybePop(context)),
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: _formats(tone),
+            ),
+          ),
+          // Both or neither: next to each other it is plain which way each one goes.
+          AnimatedOpacity(
+            opacity: changed ? 1 : 0,
+            duration: lasting(context, 220),
+            child: !changed
+                ? const SizedBox(width: 96)
+                : Row(
+                    children: [
+                      button(
+                        Icons.undo,
+                        _strings.undo,
+                        _before.isEmpty ? null : () => _travel(_before, _after),
+                      ),
+                      button(
+                        Icons.redo,
+                        _strings.redo,
+                        _after.isEmpty ? null : () => _travel(_after, _before),
+                      ),
+                    ],
+                  ),
+          ),
+          button(Icons.edit_outlined, _strings.editText, _editText),
+        ],
+      ),
+    );
+  }
+
+  /// The size of the picture, and the others in a menu.
+  Widget _formats(Tone tone) => PopupMenuButton<PosterFormat>(
+    onSelected: _setFormat,
+    tooltip: _strings.size,
+    position: PopupMenuPosition.under,
+    color: tone.card,
+    elevation: 6,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(22)),
+    ),
+    clipBehavior: Clip.antiAlias,
+    popUpAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 220),
+            reverseDuration: Duration(milliseconds: 120),
+          ),
+    itemBuilder: (_) => [
+      for (final format in PosterFormat.values)
+        PopupMenuItem(
+          value: format,
+          height: 52,
+          child: Directionality(
+            textDirection: widget.dialect.direction,
+            child: Semantics(
+              selected: format == _format,
+              child: Row(
+                children: [
+                  FormatShape(format, on: format == _format),
+                  const SizedBox(width: 12),
+                  Text(
+                    _formatName(format),
+                    style: body(
+                      16,
+                      weight: format == _format ? 800 : 500,
+                      color: tone.ink,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        IconButton(
-          onPressed: _editText,
-          tooltip: _strings.editText,
-          color: tone.ink,
-          icon: const Icon(Icons.edit_outlined),
+    ],
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_formatName(_format), style: label(16.5, color: tone.ink)),
+            const SizedBox(width: 2),
+            Icon(Icons.expand_more, size: 24, color: tone.ink),
+          ],
         ),
-      ],
+      ),
     ),
   );
 
@@ -522,7 +651,12 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
                   child: Text(
                     _strings.manyPictures.replaceFirst('{n}', '${_pages.length}'),
                     textAlign: TextAlign.center,
-                    style: body(13.5, weight: 500, color: tone.faded, height: 1.35),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: 1.2),
+                    style: body(12.5, weight: 500, color: tone.faded, height: 1.35),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -556,14 +690,116 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
     );
   }
 
+  /// Around the picture, and where it rests if there is more room than it needs: a
+  /// little low, for there is more air above the tools than below the top.
+  static const _around = EdgeInsets.fromLTRB(14, 4, 14, 10);
+  static const _rest = Alignment(0, .16);
+
+  /// The picture, and for a while what fingers can do with its words: in the free room
+  /// under it, or else over its lower edge. Never over the words.
+  Widget _stage(Tone tone) => LayoutBuilder(
+    builder: (context, box) {
+      final height = min(
+        box.maxHeight - _around.vertical,
+        (box.maxWidth - _around.horizontal) / _format.size.aspectRatio,
+      );
+      final free = box.maxHeight - _around.vertical - height;
+      final below = free * (1 - _rest.y) / 2 + _around.bottom;
+      final across = height * _format.size.aspectRatio;
+      final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15);
+      final words = body(12.5, color: tone.ink, height: 1.4);
+      final painter = TextPainter(
+        text: TextSpan(text: _strings.moveHint, style: words),
+        textDirection: widget.dialect.direction,
+        textScaler: scaler,
+      )..layout();
+      final line = painter.size;
+      painter.dispose();
+      // On one line, or on two of about the same length.
+      final single = line.width <= box.maxWidth - 32;
+      final width = min(
+        line.width <= across - 48 ? line.width + 2 : line.width * .58,
+        across - 48,
+      );
+      final needed = line.height * (single ? 1 : 2) + 14;
+      final beside = below >= needed;
+      final fits =
+          _hinting && (beside || !_wordsLow(1 - (line.height * 2 + 32) / height));
+      final hint = SizedBox(
+        width: beside && single ? line.width + 2 : width,
+        child: Text(
+          _strings.moveHint,
+          textAlign: TextAlign.center,
+          textScaler: scaler,
+          style: words,
+        ),
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          _preview(),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: IgnorePointer(
+              child: ExcludeSemantics(
+                excluding: !fits,
+                child: AnimatedOpacity(
+                  opacity: fits ? 1 : 0,
+                  duration: lasting(context, 320),
+                  child: beside
+                      ? SizedBox(
+                          height: below,
+                          child: Center(widthFactor: 1, child: hint),
+                        )
+                      : Container(
+                          margin: EdgeInsets.only(bottom: below + 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tone.card,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: hint,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// Whether words are lower than [from], a share of the picture's height.
+  bool _wordsLow(double from) {
+    for (var y = from; y <= 1; y += .04) {
+      for (var x = .1; x < 1; x += .2) {
+        if (wordsAt(
+          Offset(x * _format.size.width, y * _format.size.height),
+          scenery: _scenery,
+          format: _format,
+          dialect: widget.dialect,
+          page: _pages[_page],
+          style: _style,
+        )) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   Widget _preview() => PageView.builder(
     controller: _swipe,
     physics: _pages.length == 1 ? const NeverScrollableScrollPhysics() : null,
     onPageChanged: _turned,
     itemCount: _pages.length,
-    itemBuilder: (_, page) => Center(
+    itemBuilder: (_, page) => Align(
+      alignment: _rest,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(26, 4, 26, 14),
+        padding: _around,
         child: Semantics(
           image: true,
           label:
@@ -588,7 +824,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
             photo:
                 _onPhoto &&
                     page == _page &&
-                    (_pages.length == 1 || _tool == _Tool.picture)
+                    (_pages.length == 1 || _tool == _Tool.photo || _tool == _Tool.picture)
                 ? _photo
                 : null,
             onPhoto: (photo) {
@@ -630,192 +866,165 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
     ),
   );
 
-  /// The tools and what to do with the picture, on a sheet of their own.
-  Widget _desk(Tone tone) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: tone.card,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: tone.dark ? .36 : .1),
-          blurRadius: 22,
-          offset: const Offset(0, -4),
+  /// The tools with saving and sharing under them, or the choices of the open tool.
+  Widget _desk(Tone tone) {
+    final screen = MediaQuery.sizeOf(context).height;
+    final under = MediaQuery.viewPaddingOf(context).bottom;
+    // A small phone keeps more of itself for the picture.
+    final choices = (screen * .15).clamp(104.0, 120.0);
+    return ToolDesk(
+      height: 6 + ToolHead.height + 2 + choices + 8 + under,
+      tools: Padding(
+        padding: EdgeInsets.only(bottom: under),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [_marks(), const SizedBox(height: 4), _buttons(tone)],
         ),
-      ],
-    ),
-    child: SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _bar(tone),
-          SizedBox(
-            // A small phone keeps more of itself for the picture; there it scrolls.
-            height: (MediaQuery.sizeOf(context).height * .235).clamp(136, 188),
-            child: _panel(),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: StrokeTabs(
-              selected: _tool.index,
-              onSelected: (i) => setState(() => _tool = _Tool.values[i]),
-              icons: const [
-                Icons.image_outlined,
-                Icons.style_outlined,
-                Icons.text_fields,
-                Icons.palette_outlined,
-                Icons.format_color_fill,
-              ],
-              labels: [
-                _strings.picture,
-                _strings.looks,
-                _strings.font,
-                _strings.color,
-                _strings.background,
-              ],
-            ),
-          ),
-          _buttons(tone),
-        ],
       ),
-    ),
-  );
+      tool: _tool == null
+          ? null
+          : Padding(
+              padding: EdgeInsets.fromLTRB(0, 6, 0, 8 + under),
+              child: AnimatedSwitcher(
+                duration: lasting(context, 200),
+                child: KeyedSubtree(key: ValueKey(_tool), child: _panel(_tool!)),
+              ),
+            ),
+    );
+  }
 
-  /// Back and forth through the changes, and what can be done with a finger.
-  Widget _bar(Tone tone) {
-    final moved = _style != const WordStyle();
-    Widget button(IconData icon, String label, VoidCallback? onTap) => IconButton(
-      onPressed: onTap,
-      tooltip: label,
-      color: tone.ink,
-      disabledColor: tone.ink.withValues(alpha: .24),
-      icon: Icon(icon, size: 23),
+  Widget _marks() {
+    Widget mark(_Tool tool, IconData icon, String name) => Expanded(
+      flex: 4,
+      child: ToolMark(icon: icon, name: name, onTap: () => _openTool(tool)),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: [
-          button(
-            Icons.undo,
-            _strings.undo,
-            _before.isEmpty ? null : () => _travel(_before, _after),
-          ),
-          button(
-            Icons.redo,
-            _strings.redo,
-            _after.isEmpty ? null : () => _travel(_after, _before),
-          ),
           Expanded(
-            // Said until it has been done.
-            child: Text(
-              _places.values.every(
-                    (at) => at.placing(const WordStyle()) == const WordStyle(),
-                  )
-                  ? _strings.moveHint
-                  : '',
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.1),
-              style: body(11.5, color: tone.faded, height: 1.35),
+            // Its name is longer than the others.
+            flex: 5,
+            child: ToolMark(
+              icon: Icons.add_photo_alternate_outlined,
+              name: _strings.ownPicture,
+              label: _photo == null ? _strings.addPhoto : null,
+              strong: true,
+              busy: _picking,
+              onTap: _picking
+                  ? null
+                  : _onPhoto
+                  ? () => _openTool(_Tool.photo)
+                  : _choosePhoto,
             ),
           ),
-          SizedBox(
-            width: 48,
-            child: moved ? button(Icons.restart_alt, _strings.reset, _reset) : null,
-          ),
+          mark(_Tool.picture, Icons.image_outlined, _strings.picture),
+          mark(_Tool.looks, Icons.style_outlined, _strings.looks),
+          mark(_Tool.font, Icons.text_fields, _strings.font),
+          mark(_Tool.color, Icons.palette_outlined, _strings.color),
         ],
       ),
     );
   }
 
-  /// The choices for one tool. They grow out of the tab that was touched.
-  Widget _panel() => AnimatedSwitcher(
-    duration: lasting(context, 420),
-    reverseDuration: lasting(context, 130),
-    transitionBuilder: (child, animation) {
-      final tool = (child.key! as ValueKey<_Tool>).value;
-      return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: const Interval(0, .6)),
-        child: ScaleTransition(
-          alignment: AlignmentDirectional(
-            -.8 + tool.index * .4,
-            1.3,
-          ).resolve(widget.dialect.direction),
-          scale: Tween<double>(begin: .72, end: 1).animate(
-            CurvedAnimation(parent: animation, curve: const Cubic(.25, 1.3, .45, 1)),
-          ),
-          child: child,
-        ),
-      );
-    },
-    child: KeyedSubtree(
-      key: ValueKey(_tool),
-      child: _tool == _Tool.picture
-          ? PictureStrip(
-              dialect: widget.dialect,
-              chosen: _chosen?.id,
-              photo: _photo,
-              onPhoto: _onPhoto,
-              picking: _picking,
-              busy: _opening,
-              onChoose: _choose,
-              onChoosePhoto: _choosePhoto,
-              photoTools: _photoTools(),
-            )
-          : LayoutBuilder(
-              builder: (_, box) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: _wordTools(),
-                ),
-              ),
+  /// The choices of one tool, under its parts or its name.
+  Widget _panel(_Tool tool) {
+    Widget under(ToolHead head, Widget choices) => Column(
+      children: [
+        head,
+        const SizedBox(height: 2),
+        Expanded(child: choices),
+      ],
+    );
+    ToolHead named(String name) =>
+        ToolHead.named(name, done: _strings.done, onDone: _closeTool);
+    ToolHead parts(List<String> names, int selected, ValueChanged<int> onSelected) =>
+        ToolHead(
+          done: _strings.done,
+          onDone: _closeTool,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 10),
+            child: StrokeTabs(
+              labels: names,
+              selected: selected,
+              onSelected: (i) => setState(() => onSelected(i)),
             ),
-    ),
-  );
-
-  Widget _wordTools() {
+          ),
+        );
     final sample = sampleOf(_text).isEmpty ? _strings.appName : sampleOf(_text);
-    return switch (_tool) {
-      _Tool.looks => LookTools(
-        style: _style,
-        onChanged: _change,
-        strings: _strings,
-        sample: sample,
-        scenery: _scenery,
-        ink: readingFor(
-          scenery: _scenery,
-          format: _format,
-          dialect: widget.dialect,
-          page: _pages[_page],
-        ).ink,
-      ),
-      _Tool.color => ColorTools(
-        style: _style,
-        onChanged: _change,
-        strings: _strings,
-        found: _colors,
-      ),
-      _Tool.background => BackdropTools(
-        style: _style,
-        onChanged: _change,
-        strings: _strings,
-        found: _colors,
-      ),
-      _ => FontTools(
-        style: _style,
-        onChanged: _change,
+    return switch (tool) {
+      _Tool.photo => under(named(_strings.ownPicture), _photoTools()),
+      _Tool.picture => PictureStrip(
         dialect: widget.dialect,
-        sample: sample,
-        voiced: widget.voice != null,
+        chosen: _chosen?.id,
+        photo: _photo,
+        onPhoto: _onPhoto,
+        picking: _picking,
+        busy: _opening,
+        onChoose: _choose,
+        onChoosePhoto: _choosePhoto,
+        onNewPhoto: () => _choosePhoto(another: true),
+        onDone: _closeTool,
+      ),
+      _Tool.looks => under(
+        named(_strings.looks),
+        LookTools(
+          style: _style,
+          onChanged: _change,
+          strings: _strings,
+          sample: sample,
+          scenery: _scenery,
+          ink: readingFor(
+            scenery: _scenery,
+            format: _format,
+            dialect: widget.dialect,
+            page: _pages[_page],
+          ).ink,
+        ),
+      ),
+      _Tool.font => under(
+        parts(
+          [for (final part in FontPart.values) part.nameIn(_strings)],
+          _fontPart.index,
+          (i) => _fontPart = FontPart.values[i],
+        ),
+        FontTools(
+          part: _fontPart,
+          style: _style,
+          onChanged: _change,
+          onReset: _style == const WordStyle() ? null : _reset,
+          dialect: widget.dialect,
+          sample: sample,
+          voiced: widget.voice != null,
+        ),
+      ),
+      _Tool.color => under(
+        parts(
+          [_strings.words, _strings.background],
+          _behind ? 1 : 0,
+          (i) => _behind = i == 1,
+        ),
+        _behind
+            ? BackdropTools(
+                style: _style,
+                onChanged: _change,
+                strings: _strings,
+                found: _colors,
+              )
+            : ColorTools(
+                style: _style,
+                onChanged: _change,
+                strings: _strings,
+                found: _colors,
+              ),
       ),
     };
   }
 
-  /// How large the photo is, and how much it is shaded.
+  /// Another photo instead of this one, how large it is, and how much it is shaded.
   Widget _photoTools() {
     final photo = _photo;
-    if (photo == null) return const SizedBox(height: 48);
+    if (photo == null) return const SizedBox();
     void change(PosterPhoto to) {
       _keep('photo');
       setState(() => _photo = to);
@@ -825,35 +1034,49 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          Expanded(
-            child: IconSlider(
-              icon: Icons.zoom_in,
-              label: _strings.zoom,
-              value: photo.zoom,
-              min: 1,
-              max: PosterPhoto.maxZoom,
-              onChanged: (zoom) {
-                const middle = Offset(.5, .5);
-                change(photo.pulled(_format.size, middle, middle, zoom));
-              },
+          SizedBox(
+            width: 104,
+            child: OwnPhotoTile(
+              words: _strings.change,
+              label: _strings.changePhoto,
+              photo: photo,
+              chosen: true,
+              busy: _picking,
+              onTap: _picking ? null : _choosePhoto,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 14),
           Expanded(
-            child: IconSlider(
-              icon: Icons.brightness_4_outlined,
-              label: _strings.brightness,
-              value:
-                  photo.shade ??
-                  readingFor(
-                    scenery: photo,
-                    format: _format,
-                    dialect: widget.dialect,
-                    page: _pages[_page],
-                    style: _style,
-                  ).shade.a,
-              max: PosterPhoto.maxShade,
-              onChanged: (shade) => change(photo.shaded(shade)),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconSlider(
+                  icon: Icons.zoom_in,
+                  label: _strings.zoom,
+                  value: photo.zoom,
+                  min: 1,
+                  max: PosterPhoto.maxZoom,
+                  onChanged: (zoom) {
+                    const middle = Offset(.5, .5);
+                    change(photo.pulled(_format.size, middle, middle, zoom));
+                  },
+                ),
+                IconSlider(
+                  icon: Icons.brightness_4_outlined,
+                  label: _strings.brightness,
+                  value:
+                      photo.shade ??
+                      readingFor(
+                        scenery: photo,
+                        format: _format,
+                        dialect: widget.dialect,
+                        page: _pages[_page],
+                        style: _style,
+                      ).shade.a,
+                  max: PosterPhoto.maxShade,
+                  onChanged: (shade) => change(photo.shaded(shade)),
+                ),
+              ],
             ),
           ),
         ],
@@ -862,7 +1085,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
   }
 
   Widget _buttons(Tone tone) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
     child: Row(
       children: [
         Expanded(
@@ -906,7 +1129,7 @@ class _StudioState extends State<_Studio> with SingleTickerProviderStateMixin {
             width: 54,
             height: 54,
             decoration: BoxDecoration(
-              color: tone.ground,
+              color: tone.card,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Icon(Icons.share, color: tone.ink, size: 24),

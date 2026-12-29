@@ -69,7 +69,11 @@ enum City with Drawn implements GalleryPicture {
   erbil('هەولێر', 'Hewlêr', scenes.erbil),
   sulaymaniyah('سلێمانی', 'Silêmanî', scenes.sulaymaniyah),
   duhok('دهۆک', 'Dihok', scenes.duhok, lightSky: true),
-  halabja('هەڵەبجە', 'Helebce', scenes.halabja);
+  halabja('هەڵەبجە', 'Helebce', scenes.halabja),
+  zakho('زاخۆ', 'Zaxo', scenes.zakho),
+  amedi('ئامێدی', 'Amêdî', scenes.amedi, lightSky: true),
+  akre('ئاکرێ', 'Akrê', scenes.akre),
+  kirkuk('کەرکووک', 'Kerkûk', scenes.kirkuk);
 
   const City(this.sorani, this.kurmanji, this.draw, {this.lightSky = false});
   @override

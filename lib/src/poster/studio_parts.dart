@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../moves.dart';
@@ -67,22 +69,47 @@ Duration lasting(BuildContext context, int milliseconds) =>
     ? Duration.zero
     : Duration(milliseconds: milliseconds);
 
-/// A choice between words, underlined by a stroke that slides to it.
+/// A choice between words, underlined by a stroke that slides to it. All words are
+/// equally large, however long the longest one is.
 class StrokeTabs extends StatelessWidget {
   const StrokeTabs({
     super.key,
     required this.selected,
     required this.onSelected,
     required this.labels,
-    this.icons,
   });
   final int selected;
   final ValueChanged<int> onSelected;
   final List<String> labels;
-  final List<IconData>? icons;
+
+  static const _size = 15.5, _side = 4.0;
+
+  static TextStyle _style(double size, double on, Color color) =>
+      body(size, color: color, height: 1.4).copyWith(
+        // The font's own weight axis, so it thickens smoothly.
+        fontVariations: [FontVariation.weight(500 + 250 * on)],
+      );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4);
+      var widest = 0.0;
+      for (final text in labels) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: _style(_size, 1, Colors.black)),
+          textDirection: Directionality.of(context),
+          textScaler: scaler,
+        )..layout();
+        widest = max(widest, painter.width);
+        painter.dispose();
+      }
+      final room = box.maxWidth / labels.length - 2 * _side;
+      return _tabs(context, _size * min(1, room / widest), scaler);
+    },
+  );
+
+  Widget _tabs(BuildContext context, double size, TextScaler scaler) {
     final tone = Tone.of(context);
     return Stack(
       children: [
@@ -95,44 +122,21 @@ class StrokeTabs extends StatelessWidget {
                   selected: i == selected,
                   onTap: () => onSelected(i),
                   child: Container(
-                    constraints: BoxConstraints(minHeight: icons == null ? 48 : 58),
-                    padding: const EdgeInsets.fromLTRB(3, 0, 3, 6),
+                    height: 48,
+                    padding: const EdgeInsets.only(bottom: 4),
                     alignment: Alignment.center,
                     child: TweenAnimationBuilder(
                       tween: Tween<double>(end: i == selected ? 1 : 0),
                       duration: lasting(context, 280),
                       curve: Curves.easeOutCubic,
-                      builder: (_, on, _) {
-                        final color = Color.lerp(tone.faded, tone.ink, on)!;
-                        return FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (icons case final icons?)
-                                Icon(
-                                  icons[i],
-                                  size: 24,
-                                  color: Color.lerp(tone.faded, tone.accent, on),
-                                ),
-                              Text(
-                                text,
-                                // The font's own weight axis, so it thickens smoothly.
-                                style:
-                                    body(
-                                      icons == null ? 16 : 13,
-                                      color: color,
-                                      height: 1.4,
-                                    ).copyWith(
-                                      fontVariations: [
-                                        FontVariation.weight(500 + 250 * on),
-                                      ],
-                                    ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                      builder: (_, on, _) => Text(
+                        text,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.visible,
+                        textScaler: scaler,
+                        style: _style(size, on, Color.lerp(tone.faded, tone.ink, on)!),
+                      ),
                     ),
                   ),
                 ),
@@ -140,10 +144,11 @@ class StrokeTabs extends StatelessWidget {
           ],
         ),
         Positioned.fill(
+          bottom: 3,
           child: IgnorePointer(
             child: AnimatedAlign(
-              duration: lasting(context, 440),
-              curve: const Cubic(.3, 1.35, .5, 1),
+              duration: lasting(context, 380),
+              curve: const Cubic(.3, 1.25, .5, 1),
               alignment: AlignmentDirectional(2 * selected / (labels.length - 1) - 1, 1),
               child: FractionallySizedBox(
                 widthFactor: 1 / labels.length,
@@ -271,21 +276,16 @@ class SceneryTile extends StatelessWidget {
     required this.chosen,
     required this.onTap,
     required this.scenery,
-    this.icon,
     this.busy = false,
   });
   final String name;
   final bool chosen, busy;
   final VoidCallback? onTap;
-
-  /// Null for the photo that is yet to be picked.
-  final Scenery? scenery;
-  final IconData? icon;
+  final Scenery scenery;
 
   @override
   Widget build(BuildContext context) {
     final tone = Tone.of(context);
-    final scenery = this.scenery;
     return Pressable(
       label: name,
       selected: chosen,
@@ -298,34 +298,9 @@ class SceneryTile extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (scenery == null)
-                    ColoredBox(color: tone.accent)
-                  else ...[
-                    ColoredBox(color: tone.ground),
-                    Thumbnail(scenery),
-                  ],
-                  if (busy)
-                    Center(
-                      child: SizedBox.square(
-                        dimension: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: scenery == null ? tone.onAccent : Colors.white,
-                        ),
-                      ),
-                    )
-                  else if (icon case final icon?)
-                    Center(
-                      child: Icon(
-                        icon,
-                        size: 28,
-                        color: scenery == null ? tone.onAccent : Colors.white,
-                        shadows: [
-                          if (scenery != null)
-                            const Shadow(color: Color(0x99000000), blurRadius: 10),
-                        ],
-                      ),
-                    ),
+                  ColoredBox(color: tone.ground),
+                  Thumbnail(scenery),
+                  if (busy) const _Busy(Colors.white),
                 ],
               ),
             ),
@@ -333,6 +308,126 @@ class SceneryTile extends StatelessWidget {
           const SizedBox(height: 3),
           TileName(name, chosen: chosen),
         ],
+      ),
+    );
+  }
+}
+
+class _Busy extends StatelessWidget {
+  const _Busy(this.color);
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SizedBox.square(
+      dimension: 24,
+      child: CircularProgressIndicator(strokeWidth: 2.5, color: color),
+    ),
+  );
+}
+
+/// The user's own photo, before all other backgrounds. Its [words] say what a tap does:
+/// add one, go back to the one that was added, or take another.
+class OwnPhotoTile extends StatelessWidget {
+  const OwnPhotoTile({
+    super.key,
+    required this.words,
+    required this.photo,
+    required this.chosen,
+    required this.onTap,
+    this.label,
+    this.busy = false,
+  });
+  final String words;
+
+  /// What a screen reader says, where [words] are too few for it.
+  final String? label;
+
+  /// Null until one has been picked.
+  final Scenery? photo;
+  final bool chosen, busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = Tone.of(context);
+    final photo = this.photo;
+    final text = Text(
+      words,
+      textAlign: TextAlign.center,
+      style: body(12.5, weight: 700, color: tone.ink, height: 1.3),
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+    );
+    return Pressable(
+      label: label ?? words,
+      selected: chosen,
+      onTap: onTap,
+      child: Raised(
+        chosen: chosen,
+        child: ColoredBox(
+          color: tone.ground,
+          child: photo == null
+              ? Padding(
+                  padding: const EdgeInsets.all(5),
+                  // Made smaller, never cut off, where there is little room.
+                  child: LayoutBuilder(
+                    builder: (_, box) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: box.maxWidth,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox.square(
+                              dimension: 30,
+                              child: busy
+                                  ? _Busy(tone.accent)
+                                  : Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 28,
+                                      color: tone.accent,
+                                    ),
+                            ),
+                            const SizedBox(height: 2),
+                            text,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Thumbnail(photo),
+                          if (busy)
+                            const _Busy(Colors.white)
+                          else if (chosen)
+                            const Center(
+                              child: Icon(
+                                Icons.cached,
+                                size: 26,
+                                color: Colors.white,
+                                shadows: [
+                                  Shadow(color: Color(0x99000000), blurRadius: 10),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    // One line, so that most of the tile is left to the photo.
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: text),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -358,6 +453,93 @@ class TileName extends StatelessWidget {
         height: 1.4,
       ),
       textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+    );
+  }
+}
+
+/// The outline of a picture of [format], small.
+class FormatShape extends StatelessWidget {
+  const FormatShape(this.format, {super.key, required this.on});
+  final PosterFormat format;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = Tone.of(context);
+    final size = switch (format) {
+      PosterFormat.post => const Size(18, 22),
+      PosterFormat.square => const Size(20, 20),
+      PosterFormat.story => const Size(14, 25),
+    };
+    return SizedBox.square(
+      dimension: 26,
+      child: Center(
+        child: Container(
+          width: size.width,
+          height: size.height,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(color: on ? tone.accent : tone.faded, width: 2.2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tool among the others: its icon with its name under it.
+class ToolMark extends StatelessWidget {
+  const ToolMark({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.onTap,
+    this.label,
+    this.strong = false,
+    this.busy = false,
+  });
+  final IconData icon;
+  final String name;
+
+  /// What a screen reader says, where the [name] is too short for it.
+  final String? label;
+  final VoidCallback? onTap;
+
+  /// Whether it stands out from the others.
+  final bool strong, busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = Tone.of(context);
+    return Pressable(
+      label: label ?? name,
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 60),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 28,
+              child: busy
+                  ? _Busy(tone.accent)
+                  : Icon(icon, size: 27, color: strong ? tone.accent : tone.ink),
+            ),
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                name,
+                style: body(13, weight: strong ? 700 : 600, color: tone.ink, height: 1.4),
+                // Five of them share the width; so all stay equally large.
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -433,7 +615,9 @@ class IconSlider extends StatelessWidget {
   final IconData icon;
   final String label;
   final double value, min, max;
-  final ValueChanged<double> onChanged;
+
+  /// Null while there is nothing to change.
+  final ValueChanged<double>? onChanged;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -446,6 +630,8 @@ class IconSlider extends StatelessWidget {
             value: value.clamp(min, max),
             min: min,
             max: max,
+            // The names are left out for the sake of a longer track.
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             semanticFormatterCallback: (value) => '$label ${(value * 100).round()}%',
             onChanged: onChanged,
           ),

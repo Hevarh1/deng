@@ -25,12 +25,18 @@ abstract final class Message {
   static TextStyle small(Color ink) => body(16.5, weight: 500, color: ink, height: 1.55);
   static TextStyle big(Color ink, Size screen) =>
       body(sizeOf(screen), weight: 600, color: ink, height: 1.68);
-  static TextStyle clock(Color color, [double size = 13]) => body(
+  static TextStyle clock(Color color, [double size = 13, int weight = 600]) => body(
     size,
-    weight: 600,
+    weight: weight,
     color: color,
     height: 1.4,
   ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+
+  /// The time of day says less than the length of the voice, and is quieter.
+  static TextStyle time(Color color, [double size = 12]) => clock(color, size, 500);
+
+  /// Between the wave and its length.
+  static const beside = 8.0;
 
   /// All messages are as wide as the screen allows, and start at the same edge.
   static double width(Size screen) => screen.width - 2 * edge;
@@ -62,6 +68,43 @@ class MessageText extends StatelessWidget {
   );
 }
 
+/// How long the voice of a note is, beside its wave.
+class NoteLength extends StatelessWidget {
+  const NoteLength(this.length, {super.key, required this.strings, required this.style});
+  final Duration length;
+  final Strings strings;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = lengthOf(length);
+    return Text(
+      shown,
+      semanticsLabel: strings.voiceLength.replaceFirst('{n}', shown),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+      style: style,
+    );
+  }
+}
+
+/// The time of day a note was made.
+class NoteTime extends StatelessWidget {
+  const NoteTime(this.time, {super.key, required this.dialect, required this.style});
+  final DateTime time;
+  final Dialect dialect;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    clockOf(time, dialect),
+    semanticsLabel: spokenClockOf(time, dialect),
+    textDirection: dialect.direction,
+    textScaler: TextScaler.noScaling,
+    style: style,
+  );
+}
+
 /// One note in the list. It can be opened, swiped to one side to delete it and to
 /// the other to share it, and chosen together with others.
 class MessageRow extends StatefulWidget {
@@ -69,6 +112,7 @@ class MessageRow extends StatefulWidget {
     super.key,
     required this.note,
     required this.strings,
+    required this.facing,
     required this.hidden,
     required this.picking,
     required this.chosen,
@@ -83,6 +127,9 @@ class MessageRow extends StatefulWidget {
   });
   final Note note;
   final Strings strings;
+
+  /// The dialect the list is shown in, which the one in use can be ahead of.
+  final Dialect facing;
 
   /// Whether it is open, or on its way: then only its place is kept.
   final bool hidden;
@@ -322,36 +369,45 @@ class _MessageRowState extends State<MessageRow> with TickerProviderStateMixin {
         children: [
           MessageText(note.text, dialect: note.dialect),
           const SizedBox(height: 5),
-          SizedBox(
-            height: 20,
-            child: Row(
-              children: [
-                Glide(
-                  places: widget.places,
-                  arrives: false,
-                  child: Text(
-                    clockOf(note.created),
-                    textScaler: TextScaler.noScaling,
-                    style: Message.clock(tone.faded),
-                  ),
-                ),
-                const Spacer(),
-                if (note.recorded case final voice?)
-                  Glide(
-                    places: widget.places,
-                    arrives: false,
-                    child: VoiceStrip(
-                      voice: voice,
-                      accent: tone.accent,
-                      card: tone.card,
-                      touched: _ripple,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          SizedBox(height: 20, child: _foot(tone)),
         ],
       ),
+    );
+  }
+
+  /// The voice and how long it is where the line starts, and the time of day
+  /// where it ends. A typed note has only the time.
+  Widget _foot(Tone tone) {
+    final note = widget.note;
+    Widget glides(Widget child) =>
+        Glide(places: widget.places, arrives: false, child: child);
+    return Row(
+      children: [
+        if (note.recorded case final voice?) ...[
+          glides(
+            VoiceStrip(
+              voice: voice,
+              accent: tone.accent,
+              card: tone.card,
+              touched: _ripple,
+            ),
+          ),
+          if (note.length case final length?) ...[
+            const SizedBox(width: Message.beside),
+            glides(
+              NoteLength(
+                length,
+                strings: widget.facing.strings,
+                style: Message.clock(tone.faded),
+              ),
+            ),
+          ],
+        ],
+        const Spacer(),
+        glides(
+          NoteTime(note.created, dialect: widget.facing, style: Message.time(tone.faded)),
+        ),
+      ],
     );
   }
 

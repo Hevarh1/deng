@@ -351,9 +351,11 @@ impl<'m> Session<'m> {
         if b * FR - self.open0 < SR / 5 {
             return;
         }
-        let (x, map) = {
+        let (x, map, speech) = {
             let (fr, v) = self.frames(a, b);
-            compress(fr, v, a)
+            let (x, map) = compress(fr, v, a);
+            let speech: Vec<bool> = map.iter().map(|&f| v.get((f - a) as usize).copied().unwrap_or(false)).collect();
+            (x, map, speech)
         };
         self.dec_len = map.len() as i64 * FR;
         if map.is_empty() {
@@ -363,7 +365,7 @@ impl<'m> Session<'m> {
         // the search on this thread: other threads sleep through its small steps (fewer cycles, a few ms later);
         // in low_cpu mode, mid-sentence live refreshes use greedy (beam 1), while sentence-end / finish use opt.beam
         let beam = if self.opt.low_cpu && !final_pass { 1 } else { self.opt.beam };
-        let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref());
+        let tk = self.m.asr.full(&x, self.lang, beam, true, self.ctx_graph.as_ref(), &speech);
         let secs = match (t0, self.now()) {
             (Some(a), Some(b)) => b - a,
             _ => x.len() as f64 / SR as f64 * self.opt.decode_rtf as f64,

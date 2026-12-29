@@ -3,7 +3,6 @@ import 'dart:math';
 import 'package:flutter/widgets.dart';
 
 import 'onboarding_places.dart';
-import 'poster/scenery.dart';
 import 'springs.dart';
 import 'tape.dart';
 
@@ -64,9 +63,10 @@ class OnboardingScene {
   final presses = [for (var i = 0; i < 2; i++) Spring(0, feel: Feel.soft)];
 
   /// The pictures of the fourth step. Each opens over the one before it.
+  static const _names = ['citadel', 'zagros', 'delal', 'nergiz', 'akre'];
   final pictures = [
-    for (final (i, city) in City.values.indexed)
-      (city: city, open: Spring(i == 0 ? 1 : 0)),
+    for (final (i, name) in _names.indexed)
+      (name: '3d_$name', open: Spring(i == 0 ? 1 : 0)),
   ];
 
   /// Those that can be seen, the topmost last.

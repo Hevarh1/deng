@@ -14,7 +14,6 @@ import 'onboarding_paint.dart';
 import 'onboarding_places.dart';
 import 'onboarding_scene.dart';
 import 'opening.dart';
-import 'poster/poster.dart';
 import 'springs.dart';
 import 'theme.dart';
 
@@ -189,18 +188,15 @@ class OnboardingState extends State<Onboarding> with TickerProviderStateMixin {
   Future<void> _open(int i) async {
     final scene = _scene;
     if (scene == null || !_asked.add(i)) return;
-    final stage = scene.pictures[i].city.stageIn(PosterFormat.post);
-    final width = max(
-      1,
-      (scene.p.photo.width * MediaQuery.devicePixelRatioOf(context)).ceil(),
-    );
-    final scale = width / stage.size.width;
+    final asset = 'assets/scenes/${scene.pictures[i].name}.webp';
+    final width = (scene.p.photo.width * MediaQuery.devicePixelRatioOf(context)).ceil();
     try {
-      final recorder = ui.PictureRecorder();
-      scene.pictures[i].city.paint(Canvas(recorder)..scale(scale), stage);
-      final drawn = recorder.endRecording();
-      final image = await drawn.toImage(width, (stage.size.height * scale).round());
-      drawn.dispose();
+      final codec = await ui.instantiateImageCodecWithSize(
+        await rootBundle.loadBuffer(asset),
+        getTargetSize: (own, _) => ui.TargetImageSize(width: min(own, max(1, width))),
+      );
+      final image = (await codec.getNextFrame()).image;
+      codec.dispose();
       if (!mounted || _scene != scene) return image.dispose();
       _images[i] = image;
       scene.motion.wake();

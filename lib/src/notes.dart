@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show TextDirection;
 
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,7 @@ class Note {
     required this.dialect,
     required this.text,
     this.recorded,
+    this.length,
   });
 
   Note.fromJson(Map<String, dynamic> json)
@@ -21,7 +23,11 @@ class Note {
       created = DateTime.parse(json['created'] as String),
       dialect = Dialect.fromCode(json['dialect']),
       text = json['text'] as String,
-      recorded = VoicePrint.decode(json['voice']);
+      recorded = VoicePrint.decode(json['voice']),
+      length = switch (json['length']) {
+        final int ms when ms > 0 => Duration(milliseconds: ms),
+        _ => null,
+      };
 
   final String id;
   final DateTime created;
@@ -30,6 +36,9 @@ class Note {
 
   /// The shape of the voice it was made from; null if none was kept.
   final List<double>? recorded;
+
+  /// How long that voice is; null if it was typed, or saved before this was kept.
+  final Duration? length;
 
   /// For pictures, which always have one: a typed note gets a voice of its own.
   List<double> get voice => recorded ?? voiceOf(id);
@@ -41,6 +50,7 @@ class Note {
     'dialect': dialect.code,
     'text': text,
     if (recorded case final recorded?) 'voice': VoicePrint.encode(recorded),
+    if (length case final length?) 'length': length.inMilliseconds,
   };
 }
 
@@ -95,7 +105,8 @@ class NoteStore extends ChangeNotifier {
       _notes.add(note);
       _notes.sort((a, b) => b.created.compareTo(a.created));
     } else {
-      if (_notes[index].text == note.text) return;
+      final old = _notes[index];
+      if (old.text == note.text && old.length == note.length) return;
       _notes[index] = note;
     }
     _save();
@@ -214,6 +225,31 @@ String dayOf(DateTime time, Strings strings) {
   };
 }
 
-String clockOf(DateTime time) => '${_two(time.hour)}:${_two(time.minute)}';
+/// The time of day in twelve hours, with the mark of the dialect. Each is kept
+/// together, so that the two stay in order in a line of either direction.
+String clockOf(DateTime time, Dialect dialect) {
+  final strings = dialect.strings;
+  final mark = time.hour < 12 ? strings.beforeNoon : strings.afterNoon;
+  final line = dialect.direction == TextDirection.rtl ? '\u2067' : '\u2066';
+  return '$line\u2066${_hourAndMinute(time)}\u2069 $mark\u2069';
+}
+
+/// The same with the words in full, for a screen reader.
+String spokenClockOf(DateTime time, Dialect dialect) {
+  final strings = dialect.strings;
+  final words = time.hour < 12 ? strings.beforeNoonSpoken : strings.afterNoonSpoken;
+  return '${_hourAndMinute(time)} $words';
+}
+
+String _hourAndMinute(DateTime time) =>
+    '${(time.hour + 11) % 12 + 1}:${_two(time.minute)}';
+
+/// How long a voice is, as a player shows it: 0:07, 12:05, 1:00:00. Whole
+/// seconds that have passed, and never none.
+String lengthOf(Duration length) {
+  final all = max(1, length.inSeconds);
+  final hours = all ~/ 3600, minutes = all ~/ 60 % 60, seconds = _two(all % 60);
+  return hours == 0 ? '$minutes:$seconds' : '$hours:${_two(minutes)}:$seconds';
+}
 
 String _two(int n) => '$n'.padLeft(2, '0');

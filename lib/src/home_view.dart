@@ -37,6 +37,7 @@ class HomeView extends StatefulWidget {
     required this.focus,
     required this.heard,
     required this.voice,
+    required this.length,
     required this.tape,
     required this.progress,
     required this.rereads,
@@ -75,6 +76,9 @@ class HomeView extends StatefulWidget {
 
   /// The voice of the open note; null if it was typed.
   final List<double>? voice;
+
+  /// How long it is, where that is known.
+  final Duration? length;
   final Tape tape;
 
   /// How much of an audio file has been read.
@@ -182,7 +186,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
   final _order = <String, int>{};
   final _messages = Places();
   final _list = ScrollController();
-  var _scroll = ScrollController();
+  var _scroll = _WordsScroll();
   final _query = TextEditingController();
   final _searchFocus = FocusNode();
   var _searching = false;
@@ -343,7 +347,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
     }
     if ((old.heard == null) != (widget.heard == null) && old.id == widget.id) {
       // The words stay where they are while they can be edited, or no longer.
-      _setScroll(_scroll.hasClients ? _scroll.offset : 0);
+      _setScroll(_scroll.now?.pixels ?? 0);
     }
     if (pose == _Pose.live && from != _Pose.live) {
       _dotAway = true;
@@ -384,7 +388,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
 
   void _setScroll(double at) {
     final old = _scroll;
-    _scroll = ScrollController(initialScrollOffset: at);
+    _scroll = _WordsScroll(initialScrollOffset: at);
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
@@ -471,9 +475,8 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
     }
     if (_pickShown && !_picking && _pick.x == 0) setState(() => _pickShown = false);
     if (_ghost != null && _gone.rests) setState(() => _ghost = null);
-    if (widget.heard != null && _scroll.hasClients) {
+    if ((widget.heard, _scroll.now) case (_?, final position?)) {
       // The newest line stays in sight as the message outgrows its room.
-      final position = _scroll.position;
       final to = (_tall.x - position.viewportDimension).clamp(
         0.0,
         position.maxScrollExtent,
@@ -572,14 +575,42 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
         );
 
   int get _slots =>
-      ((_p.cardWidth - 2 * Message.bigSide - 62) / Bars.large.pitch).floor();
+      ((_p.cardWidth - 2 * Message.bigSide - _besideStrip) / Bars.large.pitch).floor();
 
-  /// The strip in the message, wherever that is now: at the end of the line in the
-  /// list, and beside the time in the open note.
+  /// The room the length and the time take beside the strip of the open note.
+  var _besideStrip = 0.0;
+
+  double _roomBeside() {
+    double wide(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: widget.dialect.direction,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    // The widest of each, so that the strip is as long in one note as in the next.
+    final color = Tone.sand.faded;
+    double length(String text) => wide(text, Message.clock(color, 15));
+    double time(int hour) => wide(
+      clockOf(DateTime(2000, 1, 1, hour, 0), widget.dialect),
+      Message.time(color, 13),
+    );
+    return max(length('00:00'), length(lengthOf(widget.length ?? Duration.zero))) +
+        Message.beside +
+        max(time(10), time(22)) +
+        // Apart, so that the two are not read as two times of day.
+        22;
+  }
+
+  /// The strip in the message, wherever that is now: where the line starts, with its
+  /// length after it.
   Rect _stripRect() {
     final card = _cardRect();
     Rect at(bool rtl, double side, double low, Size size) => Rect.fromLTWH(
-      rtl ? card.left + side : card.right - side - size.width,
+      rtl ? card.right - side - size.width : card.left + side,
       card.bottom - low - size.height / 2,
       size.width,
       size.height,
@@ -625,6 +656,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context), pose = _pose, tone = Tone.of(context);
     _p = _Places(media);
+    _besideStrip = _roomBeside();
     _lastText = widget.heard == null
         ? widget.text.text
         : widget.heard!.settled + widget.heard!.unsure;
@@ -906,6 +938,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
     child: MessageRow(
       note: note,
       strings: _strings,
+      facing: _homeDialect,
       hidden: _out && note.id == widget.id,
       picking: _picking,
       chosen: _chosen.contains(note.id),
@@ -1603,6 +1636,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
         dialect: widget.dialect,
         text: widget.text.text,
         recorded: widget.voice,
+        length: widget.length,
       ),
     ]);
   }
@@ -1778,25 +1812,7 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
                             },
                           ),
                         ),
-                      Positioned.directional(
-                        textDirection: share < .5 ? _homeDialect.direction : direction,
-                        start: mix(Message.side, Message.bigSide, open),
-                        bottom: mix(21, _striped ? 33 + _more.x / 2 : 24, open) - 11,
-                        height: 22,
-                        child: Opacity(
-                          opacity:
-                              (1 - ramp(_live.x, 0, .5)) *
-                              (turns ? (2 * share - 1).abs() : 1),
-                          child: Align(
-                            widthFactor: 1,
-                            child: Text(
-                              clockOf(widget.created),
-                              textScaler: TextScaler.noScaling,
-                              style: Message.clock(tone.faded, mix(13, 15, share)),
-                            ),
-                          ),
-                        ),
-                      ),
+                      ..._openFoot(tone, open, share, turns),
                       if (_wide.x < 1)
                         PositionedDirectional(
                           start: 0,
@@ -1825,6 +1841,56 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
     );
   }
 
+  /// The length and the time of the open note: the one stays beside the wave on
+  /// its way, the other goes to the end of the line.
+  List<Widget> _openFoot(Tone tone, double open, double share, bool turns) {
+    // They face the way of the list until half way, out of sight as they turn.
+    final facing = share < .5 ? _homeDialect : widget.dialect;
+    final rtl = facing.direction == TextDirection.rtl;
+    final shown = 1 - ramp(_live.x, 0, .5);
+    // The length goes with the wave. The time has to wait until the wave has
+    // nearly arrived, or it would be run into on the way across.
+    final turning = turns ? ramp((2 * share - 1).abs(), .4, 1) : 1.0;
+    final timed = turns && share >= .5 ? ramp(share, .8, 1) : turning;
+    Widget fading(double opacity, Widget child) => Opacity(
+      opacity: shown * opacity,
+      child: Align(widthFactor: 1, child: child),
+    );
+    final card = _cardRect(), strip = _stripRect().shift(-card.topLeft);
+    return [
+      if (_striped)
+        if (widget.length case final length?)
+          Positioned(
+            left: rtl ? null : strip.right + Message.beside,
+            right: rtl ? card.width - strip.left + Message.beside : null,
+            top: strip.center.dy - 11,
+            height: 22,
+            child: fading(
+              turning,
+              NoteLength(
+                length,
+                strings: facing.strings,
+                style: Message.clock(tone.faded, mix(13, 15, share)),
+              ),
+            ),
+          ),
+      Positioned.directional(
+        textDirection: facing.direction,
+        end: mix(Message.side, Message.bigSide, open),
+        bottom: mix(21, _striped ? 33 + _more.x / 2 : 24, open) - 11,
+        height: 22,
+        child: fading(
+          timed,
+          NoteTime(
+            widget.created,
+            dialect: facing,
+            style: Message.time(tone.faded, mix(12, 13, share)),
+          ),
+        ),
+      ),
+    ];
+  }
+
   /// Lets the words go soft where they go on out of sight.
   Widget _edge(bool up, {required double top, required Tone tone}) => Positioned(
     left: 0,
@@ -1835,10 +1901,8 @@ class _HomeViewState extends State<HomeView> with TickerProviderStateMixin {
       child: ListenableBuilder(
         listenable: _scroll,
         builder: (_, _) {
-          final position = _scroll.hasClients && _scroll.position.hasContentDimensions
-              ? _scroll.position
-              : null;
-          final more = position == null
+          final position = _scroll.now;
+          final more = position == null || !position.hasContentDimensions
               ? (up ? 0.0 : 22.0)
               : up
               ? position.extentBefore
@@ -2401,4 +2465,13 @@ class FirstMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the words of the open message. As they become editable, the old place and
+/// the new one are both there for a moment, which `position` does not allow.
+class _WordsScroll extends ScrollController {
+  _WordsScroll({super.initialScrollOffset});
+
+  /// The newest place; null while there is none.
+  ScrollPosition? get now => positions.lastOrNull;
 }
