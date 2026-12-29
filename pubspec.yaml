@@ -1,0 +1,62 @@
+name: deng
+description: On-device Kurdish speech to text (Sorani and Kurmanji).
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.10.7
+
+dependencies:
+  code_assets: ^1.2.1
+  ffi: ^2.2.0
+  flutter:
+    sdk: flutter
+  gal: ^2.3.3
+  hooks: ^2.0.2
+  path_provider: ^2.1.6
+  record: ^6.2.1
+  share_plus: ^13.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/models/
+    - assets/licences/
+    - assets/fonts/OFL-NotoKufiArabic.txt
+    - assets/fonts/OFL-Vazirmatn.txt
+    - assets/fonts/OFL-Marhey.txt
+    - assets/fonts/OFL-PlaypenSansArabic.txt
+    - assets/fonts/OFL-ReemKufi.txt
+    - assets/fonts/OFL-NotoNaskhArabic.txt
+    - assets/fonts/OFL-Amiri.txt
+    - assets/fonts/OFL-Katibeh.txt
+  fonts:
+    - family: NotoKufiArabic
+      fonts:
+        - asset: assets/fonts/NotoKufiArabic.ttf
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn.ttf
+    - family: Marhey
+      fonts:
+        - asset: assets/fonts/Marhey.ttf
+    - family: PlaypenSansArabic
+      fonts:
+        - asset: assets/fonts/PlaypenSansArabic.ttf
+    - family: ReemKufi
+      fonts:
+        - asset: assets/fonts/ReemKufi.ttf
+    - family: NotoNaskhArabic
+      fonts:
+        - asset: assets/fonts/NotoNaskhArabic.ttf
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Bold.ttf
+    - family: Katibeh
+      fonts:
+        - asset: assets/fonts/Katibeh.ttf

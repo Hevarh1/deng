@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The record button as the app opens. lib/src/opening.dart goes on from here, so its size is Opening.seed there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <path android:fillColor="#FF3B30" android:pathData="M144,129L159,144L144,159L129,144Z"/>
+</vector>
